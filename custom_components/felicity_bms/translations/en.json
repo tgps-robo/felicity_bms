@@ -1,0 +1,214 @@
+{
+  "title": "Felicity BMS",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect two Felicity BMS devices",
+        "description": "Two batteries with eight cells each. Configure USR-DR164 first. Set the RS485 baud rate on the gateway.",
+        "data": {
+          "host": "Gateway IP address or hostname",
+          "port": "TCP port",
+          "mode": "Transport mode",
+          "slave_1": "First BMS address",
+          "slave_2": "Second BMS address",
+          "timeout": "Response timeout, seconds"
+        },
+        "data_description": {
+          "host": "USR-DR164 address on your local network.",
+          "port": "Socket A TCP Server port. 8899 is a suggested value; match your gateway.",
+          "mode": "Match transparent forwarding or Modbus conversion in the gateway.",
+          "slave_1": "Actual first battery address verified in EDMS, 1–247.",
+          "slave_2": "Actual second battery address. Addresses must differ.",
+          "timeout": "Usually 3 seconds; increase for slow Wi-Fi, range 1–10."
+        }
+      },
+      "reconfigure": {
+        "title": "Connect two Felicity BMS devices",
+        "description": "Two batteries with eight cells each. Configure USR-DR164 first. Set the RS485 baud rate on the gateway.",
+        "data": {
+          "host": "Gateway IP address or hostname",
+          "port": "TCP port",
+          "mode": "Transport mode",
+          "slave_1": "First BMS address",
+          "slave_2": "Second BMS address",
+          "timeout": "Response timeout, seconds"
+        },
+        "data_description": {
+          "host": "USR-DR164 address on your local network.",
+          "port": "Socket A TCP Server port. 8899 is a suggested value; match your gateway.",
+          "mode": "Match transparent forwarding or Modbus conversion in the gateway.",
+          "slave_1": "Actual first battery address verified in EDMS, 1–247.",
+          "slave_2": "Actual second battery address. Addresses must differ.",
+          "timeout": "Usually 3 seconds; increase for slow Wi-Fi, range 1–10."
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Enter a gateway address.",
+      "duplicate_address": "The two BMS addresses must differ.",
+      "unsupported_device": "Device type is not an EDMS BMS (48, 112 or 119).",
+      "duplicate_battery": "Both addresses returned the same serial number. Check battery addresses.",
+      "cannot_connect": "Could not read both BMS devices. Check gateway, wiring, serial settings and addresses. Close EDMS.",
+      "different_batteries": "Battery serials changed. To replace batteries, remove and add the integration again."
+    },
+    "abort": {
+      "already_configured": "This gateway or these batteries are already configured.",
+      "reconfigure_successful": "Configuration updated."
+    }
+  },
+  "selector": {
+    "transport": {
+      "options": {
+        "rtu_over_tcp": "Transparent RTU over TCP (Modbus OFF)",
+        "modbus_tcp": "Modbus TCP to RTU (Protocol Conversion)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "voltage": {
+        "name": "Battery voltage"
+      },
+      "current": {
+        "name": "Battery current"
+      },
+      "power": {
+        "name": "Battery power"
+      },
+      "soc": {
+        "name": "State of charge"
+      },
+      "soh": {
+        "name": "State of health"
+      },
+      "cycles": {
+        "name": "Cycle count"
+      },
+      "ambient_temperature": {
+        "name": "Ambient temperature"
+      },
+      "temperature_max": {
+        "name": "Maximum temperature"
+      },
+      "temperature_min": {
+        "name": "Minimum temperature"
+      },
+      "cell_voltage_delta": {
+        "name": "Cell voltage difference"
+      },
+      "cell_voltage_sum": {
+        "name": "Sum of cell voltages"
+      },
+      "charged_energy": {
+        "name": "Cumulative charged energy"
+      },
+      "discharged_energy": {
+        "name": "Cumulative discharged energy"
+      },
+      "charged_capacity": {
+        "name": "Cumulative charged capacity"
+      },
+      "discharged_capacity": {
+        "name": "Cumulative discharged capacity"
+      },
+      "charge_voltage_limit": {
+        "name": "Recommended charge voltage"
+      },
+      "discharge_voltage_limit": {
+        "name": "Discharge cutoff voltage"
+      },
+      "charge_current_limit": {
+        "name": "Recommended charge current"
+      },
+      "discharge_current_limit": {
+        "name": "Recommended discharge current"
+      },
+      "mode": {
+        "name": "Operating mode",
+        "state": {
+          "power_on": "Power on",
+          "standby": "Standby",
+          "battery": "Battery mode",
+          "discharging": "Discharging",
+          "charging": "Charging",
+          "low_power": "Low power",
+          "fault": "Fault",
+          "shutdown": "Shutdown",
+          "test": "Test",
+          "upgrade": "Upgrade",
+          "soft_start": "Soft start",
+          "other": "Other"
+        }
+      },
+      "flags": {
+        "name": "BMS status flags"
+      },
+      "fault_code": {
+        "name": "Fault code"
+      },
+      "fault_flags": {
+        "name": "Fault flags"
+      },
+      "alarm_flags": {
+        "name": "Alarm flags"
+      },
+      "charge_time": {
+        "name": "Charge time"
+      },
+      "discharge_time": {
+        "name": "Discharge time"
+      },
+      "runtime": {
+        "name": "Runtime"
+      },
+      "cell_voltage_1": {
+        "name": "Cell 1 voltage"
+      },
+      "cell_temperature_1": {
+        "name": "Temperature channel 1"
+      },
+      "cell_voltage_2": {
+        "name": "Cell 2 voltage"
+      },
+      "cell_temperature_2": {
+        "name": "Temperature channel 2"
+      },
+      "cell_voltage_3": {
+        "name": "Cell 3 voltage"
+      },
+      "cell_temperature_3": {
+        "name": "Temperature channel 3"
+      },
+      "cell_voltage_4": {
+        "name": "Cell 4 voltage"
+      },
+      "cell_temperature_4": {
+        "name": "Temperature channel 4"
+      },
+      "cell_voltage_5": {
+        "name": "Cell 5 voltage"
+      },
+      "cell_temperature_5": {
+        "name": "Temperature channel 5"
+      },
+      "cell_voltage_6": {
+        "name": "Cell 6 voltage"
+      },
+      "cell_temperature_6": {
+        "name": "Temperature channel 6"
+      },
+      "cell_voltage_7": {
+        "name": "Cell 7 voltage"
+      },
+      "cell_temperature_7": {
+        "name": "Temperature channel 7"
+      },
+      "cell_voltage_8": {
+        "name": "Cell 8 voltage"
+      },
+      "cell_temperature_8": {
+        "name": "Temperature channel 8"
+      }
+    }
+  }
+}
