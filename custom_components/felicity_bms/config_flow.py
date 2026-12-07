@@ -26,7 +26,7 @@ def schema(defaults: dict) -> vol.Schema:
 
 
 async def validate(data: dict) -> list[dict]:
-    """Require two responding BMS devices and both telemetry blocks."""
+    """Require two responding BMS devices and all three telemetry blocks."""
     client = BmsClient(data["host"], data["port"], data["mode"], data["timeout"])
     batteries = []
     try:

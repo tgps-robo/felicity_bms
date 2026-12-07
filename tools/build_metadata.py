@@ -14,7 +14,7 @@ write(COMPONENT / "manifest.json", {
     "config_flow": True, "documentation": "https://github.com/tgps-robo/felicity_bms",
     "integration_type": "hub", "iot_class": "local_polling",
     "issue_tracker": "https://github.com/tgps-robo/felicity_bms/issues",
-    "requirements": [], "version": "1.0.0a1",
+    "requirements": [], "version": "1.0.1a1",
 })
 write(ROOT / "hacs.json", {"name": "Felicity BMS", "homeassistant": "2026.3.0"})
 

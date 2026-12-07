@@ -1,6 +1,7 @@
 """Real local TCP simulator; no hardware or Home Assistant required."""
 import asyncio
 import importlib.util
+import json
 import struct
 import sys
 import unittest
@@ -90,6 +91,29 @@ class DecoderTests(unittest.TestCase):
         with self.assertRaises(protocol.BmsError):
             protocol.decode_data([], 112)
 
+    def test_recorded_twin_telemetry(self):
+        fixture = json.loads((Path(__file__).parent / "fixtures/twin_telemetry.json").read_text())
+        for slave, expected_soc, expected_current, elapsed_counter in (("1", 97, 2.7, 31), ("2", 95, 3.4, 32)):
+            sample = fixture[slave]
+            first = protocol.decode_data(sample["first"], 112)
+            last = protocol.decode_data(sample["last"], 112)
+            self.assertEqual(first["voltage"], 26.5)
+            self.assertEqual(first["soc"], expected_soc)
+            self.assertEqual(first["current"], expected_current)
+            self.assertEqual(first["cell_voltage_8"], 3.299)
+            self.assertEqual(first["cell_voltage_delta"], 15)
+            self.assertEqual([first[f"cell_temperature_{i}"] for i in range(1, 9)], [19] * 4 + [None] * 4)
+            self.assertAlmostEqual(last["runtime"] - first["runtime"], sample["elapsed_seconds"], delta=1)
+            self.assertEqual(last["discharge_time"] - first["discharge_time"], elapsed_counter)
+            self.assertEqual(last["charge_time"], first["charge_time"])
+
+    def test_recorded_absent_voltage_sentinel(self):
+        words = data_words()
+        words[42] = 0x7FFF
+        values = protocol.decode_data(words, 112)
+        self.assertIsNone(values["cell_voltage_1"])
+        self.assertIsNone(values["cell_voltage_delta"])
+
 
 class TransportTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -178,7 +202,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(values["soc"], 75)
             self.assertEqual(len(raw), 74)
         self.assertEqual(self.connections, 1)
-        self.assertEqual(self.requests, [(s, 3, a, n) for s in (1, 2) for a, n in ((0xF800, 16), (0x1300, 42), (0x132A, 32))])
+        self.assertEqual(self.requests, [(s, 3, a, n) for s in (1, 2) for a, n in ((0xF800, 16), (0x1300, 32), (0x1320, 32), (0x1340, 10))])
 
     async def test_modbus_tcp_two_batteries(self):
         self.mode = self.client.mode = "modbus_tcp"

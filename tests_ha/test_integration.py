@@ -172,3 +172,13 @@ async def test_diagnostics_redaction(hass, settings, client):
     assert "2026111912345678" not in str(diagnostics)
     assert await hass.config_entries.async_unload(entry.entry_id)
 
+
+def test_duration_native_unit_matches_recorded_counter():
+    from homeassistant.const import UnitOfTime
+
+    from custom_components.felicity_bms.sensor import DESCRIPTIONS
+
+    durations = [d for d in DESCRIPTIONS if d.key in ("charge_time", "discharge_time", "runtime")]
+    assert len(durations) == 3
+    assert all(d.native_unit_of_measurement == UnitOfTime.SECONDS for d in durations)
+

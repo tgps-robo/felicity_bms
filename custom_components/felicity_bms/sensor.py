@@ -5,7 +5,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfTime
 
 from .entity import BmsEntity
 
@@ -45,7 +45,7 @@ DESCRIPTIONS = [
     description("discharge_current_limit", "A", SensorDeviceClass.CURRENT),
     SensorEntityDescription(key="mode", translation_key="mode", device_class=SensorDeviceClass.ENUM, options=MODE_OPTIONS),
     *[description(key, diagnostic=True) for key in ("flags", "fault_code", "fault_flags", "alarm_flags")],
-    *[description(key, "h", SensorDeviceClass.DURATION, diagnostic=True, total=True)
+    *[description(key, UnitOfTime.SECONDS, SensorDeviceClass.DURATION, diagnostic=True, total=True)
       for key in ("charge_time", "discharge_time", "runtime")],
     *[description(f"cell_voltage_{i}", "V", SensorDeviceClass.VOLTAGE) for i in range(1, 9)],
     # Eight cells do not imply eight physical temperature probes. Opt-in only.

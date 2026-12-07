@@ -97,7 +97,7 @@ def decode_data(words: list[int], device_type: int) -> dict[str, float | int | N
     cell_values = []
     for index in range(8):
         raw = words[42 + index]
-        value = None if raw in (0, 0xFFFF) else round(raw / (100 if device_type == 119 else 1000), 3)
+        value = None if raw in (0, 0x7FFF, 0xFFFF) else round(raw / (100 if device_type == 119 else 1000), 3)
         result[f"cell_voltage_{index + 1}"] = value
         if value is not None:
             cell_values.append(value)
@@ -190,6 +190,9 @@ class BmsClient:
         info = decode_info(await self.read(slave, 0xF800, 16))
         if expected_serial and info.serial != expected_serial:
             raise IdentityMismatch("Battery serial differs from configured device")
-        words = await self.read(slave, 0x1300, 42) + await self.read(slave, 0x132A, 32)
+        # Actual EDMS capture: three reads of at most 32 words, same 74-word map.
+        words = []
+        for start, count in ((0x1300, 32), (0x1320, 32), (0x1340, 10)):
+            words.extend(await self.read(slave, start, count))
         return info, decode_data(words, info.device_type), words
 
