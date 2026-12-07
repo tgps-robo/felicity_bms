@@ -7,7 +7,13 @@ except ImportError:  # Home Assistant releases before the Probatio migration.
     import voluptuous as vol
 
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
-from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
+from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+)
 
 from .const import DEFAULT_PORT, DEFAULT_TIMEOUT, DOMAIN, MODES
 from .protocol import BmsClient, BmsError, IdentityMismatch, UnsupportedDevice
@@ -19,8 +25,10 @@ def schema(defaults: dict) -> vol.Schema:
         vol.Required("port", default=defaults.get("port", DEFAULT_PORT)): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
         vol.Required("mode", default=defaults.get("mode", MODES[0])): SelectSelector(
             SelectSelectorConfig(options=list(MODES), translation_key="transport")),
-        vol.Required("slave_1", default=defaults.get("slave_1", 1)): vol.All(vol.Coerce(int), vol.Range(min=1, max=247)),
-        vol.Required("slave_2", default=defaults.get("slave_2", 2)): vol.All(vol.Coerce(int), vol.Range(min=1, max=247)),
+        vol.Required("slave_1", default=defaults.get("slave_1", 1)): NumberSelector(
+            NumberSelectorConfig(min=1, max=247, step=1, mode=NumberSelectorMode.BOX)),
+        vol.Required("slave_2", default=defaults.get("slave_2", 2)): NumberSelector(
+            NumberSelectorConfig(min=1, max=247, step=1, mode=NumberSelectorMode.BOX)),
         vol.Required("timeout", default=defaults.get("timeout", DEFAULT_TIMEOUT)): vol.All(vol.Coerce(int), vol.Range(min=1, max=10)),
     })
 
@@ -58,6 +66,8 @@ class FelicityConfigFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
         if user_input is not None:
             data = dict(user_input)
+            data["slave_1"] = int(data["slave_1"])
+            data["slave_2"] = int(data["slave_2"])
             data["host"] = data["host"].strip().lower()
             defaults.update(data)
             if not data["host"]:
