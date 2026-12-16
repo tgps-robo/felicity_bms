@@ -1,4 +1,5 @@
 """Check configuration, sensor registry, recovery and unloading with Home Assistant."""
+from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -9,6 +10,7 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.felicity_bms.const import DOMAIN
 from custom_components.felicity_bms.protocol import BmsError, UnsupportedDevice
+from custom_components.felicity_bms.sensor import DESCRIPTIONS
 
 
 async def add(hass, settings):
@@ -92,4 +94,47 @@ async def test_reconfigure(hass, settings, client):
     assert result["reason"] == "reconfigure_successful"
     assert entry.data["host"] == "192.0.2.11"
     await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def test_voltage_display_precision():
+    voltages = [desc for desc in DESCRIPTIONS if desc.native_unit_of_measurement == "V"]
+    assert len(voltages) == 13
+    assert all(desc.suggested_display_precision == 3 for desc in voltages)
+    delta = next(desc for desc in DESCRIPTIONS if desc.key == "cell_voltage_delta")
+    assert delta.native_unit_of_measurement == "mV"
+    assert delta.suggested_display_precision is None
+
+
+@pytest.mark.asyncio
+async def test_poll_interval_default_and_reconfigure(hass, settings, client):
+    result = await add(hass, settings)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+    await hass.async_block_till_done()
+    assert entry.runtime_data.update_interval == timedelta(seconds=5)
+    old_batteries = entry.data["batteries"]
+    old_entry_id = entry.entry_id
+    flow = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id})
+    with patch("custom_components.felicity_bms.config_flow.validate", new=AsyncMock()) as probe:
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], settings | {"poll_interval": 30})
+        assert result["reason"] == "reconfigure_successful"
+        probe.assert_not_awaited()
+    await hass.async_block_till_done()
+    assert entry.entry_id == old_entry_id
+    assert entry.data["batteries"] == old_batteries
+    assert entry.data["poll_interval"] == 30
+    assert entry.runtime_data.update_interval == timedelta(seconds=30)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.asyncio
+async def test_configure_custom_poll_interval(hass, settings, client):
+    result = await add(hass, settings | {"poll_interval": 60})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+    await hass.async_block_till_done()
+    assert entry.runtime_data.update_interval == timedelta(seconds=60)
     assert await hass.config_entries.async_unload(entry.entry_id)

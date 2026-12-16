@@ -25,7 +25,8 @@ class BatteryState:
 class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN,
-                         update_interval=timedelta(seconds=POLL_SECONDS), always_update=False)
+                         update_interval=timedelta(seconds=entry.data.get("poll_interval", POLL_SECONDS)),
+                         always_update=False)
         self.client = BmsClient(entry.data["host"], entry.data["port"], MODE, entry.data["timeout"])
         self.batteries = entry.data["batteries"]
         self._offline: set[int] = set()

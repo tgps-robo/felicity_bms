@@ -15,7 +15,15 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
 )
 
-from .const import DEFAULT_PORT, DEFAULT_TIMEOUT, DOMAIN, MODES
+from .const import (
+    DEFAULT_PORT,
+    DEFAULT_TIMEOUT,
+    DOMAIN,
+    MAX_POLL_SECONDS,
+    MIN_POLL_SECONDS,
+    MODES,
+    POLL_SECONDS,
+)
 from .protocol import BmsClient, BmsError, UnsupportedDevice
 
 
@@ -30,6 +38,9 @@ def schema(defaults: dict) -> vol.Schema:
         vol.Required("slave_2", default=defaults.get("slave_2", 2)): NumberSelector(
             NumberSelectorConfig(min=1, max=247, step=1, mode=NumberSelectorMode.BOX)),
         vol.Required("timeout", default=defaults.get("timeout", DEFAULT_TIMEOUT)): vol.All(vol.Coerce(int), vol.Range(min=1, max=10)),
+        vol.Required("poll_interval", default=defaults.get("poll_interval", POLL_SECONDS)): NumberSelector(
+            NumberSelectorConfig(min=MIN_POLL_SECONDS, max=MAX_POLL_SECONDS, step=1,
+                                 mode=NumberSelectorMode.BOX, unit_of_measurement="s")),
     })
 
 
@@ -67,6 +78,7 @@ class FelicityConfigFlow(ConfigFlow, domain=DOMAIN):
             data["mode"] = MODES[0]
             data["slave_1"] = int(data["slave_1"])
             data["slave_2"] = int(data["slave_2"])
+            data["poll_interval"] = int(data.get("poll_interval", POLL_SECONDS))
             data["host"] = data["host"].strip().lower()
             defaults.update(data)
             if not data["host"]:
@@ -80,6 +92,10 @@ class FelicityConfigFlow(ConfigFlow, domain=DOMAIN):
                         continue
                     if (other.data["host"], other.data["port"]) == (data["host"], data["port"]):
                         return self.async_abort(reason="already_configured")
+                # An interval-only change needs no second connection to the RS485 bus.
+                if entry and all(entry.data.get(key) == data[key] for key in
+                                 ("host", "port", "mode", "slave_1", "slave_2", "timeout")):
+                    return self.async_update_reload_and_abort(entry, data={**entry.data, **data})
                 try:
                     batteries = await validate(data)
                 except UnsupportedDevice:

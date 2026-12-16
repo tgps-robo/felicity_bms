@@ -11,7 +11,8 @@
           "mode": "Transport mode",
           "slave_1": "First BMS address",
           "slave_2": "Second BMS address",
-          "timeout": "Response timeout, seconds"
+          "timeout": "Response timeout, seconds",
+          "poll_interval": "BMS polling interval"
         },
         "data_description": {
           "host": "USR-DR164 address on your local network.",
@@ -19,7 +20,8 @@
           "mode": "Transparent TCP only. Set ModBUS Enabled = OFF on the gateway.",
           "slave_1": "Actual first battery address verified in EDMS, 1–247.",
           "slave_2": "Actual second battery address. Addresses must differ.",
-          "timeout": "Normally 2 seconds; increase for slow Wi-Fi, range 1–10."
+          "timeout": "Normally 2 seconds; increase for slow Wi-Fi, range 1–10.",
+          "poll_interval": "In seconds. Default 5; range 5–3600. Both batteries are read in one cycle."
         }
       },
       "reconfigure": {
@@ -31,7 +33,8 @@
           "mode": "Transport mode",
           "slave_1": "First BMS address",
           "slave_2": "Second BMS address",
-          "timeout": "Response timeout, seconds"
+          "timeout": "Response timeout, seconds",
+          "poll_interval": "BMS polling interval"
         },
         "data_description": {
           "host": "USR-DR164 address on your local network.",
@@ -39,7 +42,8 @@
           "mode": "Transparent TCP only. Set ModBUS Enabled = OFF on the gateway.",
           "slave_1": "Actual first battery address verified in EDMS, 1–247.",
           "slave_2": "Actual second battery address. Addresses must differ.",
-          "timeout": "Normally 2 seconds; increase for slow Wi-Fi, range 1–10."
+          "timeout": "Normally 2 seconds; increase for slow Wi-Fi, range 1–10.",
+          "poll_interval": "In seconds. Default 5; range 5–3600. Both batteries are read in one cycle."
         }
       }
     },

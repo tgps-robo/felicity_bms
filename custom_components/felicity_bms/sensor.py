@@ -16,6 +16,7 @@ def description(key, unit=None, device_class=None, *, diagnostic=False, enabled=
     return SensorEntityDescription(
         key=key, translation_key=key, native_unit_of_measurement=unit,
         device_class=device_class,
+        suggested_display_precision=3 if device_class == SensorDeviceClass.VOLTAGE and unit == "V" else None,
         state_class=SensorStateClass.MEASUREMENT if unit else None,
         entity_category=EntityCategory.DIAGNOSTIC if diagnostic else None,
         entity_registry_enabled_default=enabled,

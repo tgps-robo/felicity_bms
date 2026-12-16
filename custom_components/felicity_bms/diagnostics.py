@@ -5,6 +5,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
     return {
         "mode": entry.data["mode"],
         "timeout": entry.data["timeout"],
+        "poll_interval": coordinator.update_interval.total_seconds(),
         "last_update_success": coordinator.last_update_success,
         "batteries": {
             str(slave): {"available": coordinator.last_update_success and state.available,
