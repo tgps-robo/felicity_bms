@@ -16,9 +16,9 @@ class BmsEntity(CoordinatorEntity[BmsCoordinator]):
         self._attr_unique_id = f"{identity}_{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, identity)}, manufacturer="Felicity Solar",
-            model=f"8-cell BMS (type {battery['device_type']}, subtype {battery['subtype']})",
+            model="LPBF24200-M (8-cell BMS)",
             name=f"Felicity BMS {self.slave}", serial_number=battery.get("serial"),
-            sw_version=str(battery["firmware"]),
+
         )
 
     @property

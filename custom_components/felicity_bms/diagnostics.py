@@ -8,7 +8,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "last_update_success": coordinator.last_update_success,
         "batteries": {
             str(slave): {"available": coordinator.last_update_success and state.available,
-                         "raw_1300_1349": state.raw, "values": state.values}
+                         "raw_0010_0035": state.raw, "values": state.values, "error": state.error}
             for slave, state in (coordinator.data or {}).items()
         },
     }

@@ -13,7 +13,7 @@ def enable_custom(enable_custom_integrations):
 
 @pytest.fixture
 def settings():
-    return {"host": "192.0.2.10", "port": 8899, "mode": "rtu_over_tcp", "slave_1": 1, "slave_2": 2, "timeout": 3}
+    return {"host": "192.0.2.10", "port": 8899, "mode": "felicity_rtu", "slave_1": 1, "slave_2": 2, "timeout": 3}
 
 
 @pytest.fixture
@@ -21,10 +21,10 @@ def client():
     api = AsyncMock()
 
     async def battery(slave, expected_serial=None):
-        return BatteryInfo(112, 2400, f"2026111912345678{slave:04d}", 123), {
-            "soc": 75, "voltage": 26.4, "current": -12.3, "mode": 3,
+        return BatteryInfo(), {
+            "soc": 75, "voltage": 26.4, "current": -12.3, 
             **{f"cell_voltage_{i}": 3.3 for i in range(1, 9)},
-        }, [0] * 74
+        }, [0] * 38
 
     api.battery.side_effect = battery
     with patch("custom_components.felicity_bms.config_flow.BmsClient", return_value=api), patch(

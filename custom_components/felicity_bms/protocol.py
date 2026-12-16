@@ -1,9 +1,15 @@
-"""Read-only EDMS BMS protocol. No Home Assistant dependencies."""
+"""Read-only Felicity LPBF24200-M telemetry over transparent RS485/TCP."""
 from __future__ import annotations
 
 import asyncio
 import struct
 from dataclasses import dataclass
+
+START_REGISTER = 16
+REGISTER_COUNT = 38
+MODE = "felicity_rtu"
+IDLE_TIMEOUT = 0.4
+MAX_REPLY = 4096
 
 
 class BmsError(Exception):
@@ -11,11 +17,7 @@ class BmsError(Exception):
 
 
 class UnsupportedDevice(BmsError):
-    """The responding device is not an EDMS BMS."""
-
-
-class IdentityMismatch(BmsError):
-    """A different battery now answers at a configured address."""
+    """Unexpected battery layout."""
 
 
 def crc16(data: bytes) -> int:
@@ -32,102 +34,100 @@ def rtu_frame(payload: bytes) -> bytes:
     return payload + struct.pack("<H", crc16(payload))
 
 
-@dataclass(frozen=True)
-class BatteryInfo:
-    device_type: int
-    subtype: int
-    serial: str | None
-    firmware: int
+def decode_reply(reply: bytes, slave: int, count: int) -> list[int]:
+    """Accept only the requested Felicity frame, even in a combined TCP reply."""
+    size = 6 + 2 * count
+    header = struct.pack(">BBH", slave, 3, count)
+
+    # The verified BMS 02 response is a single Felicity frame. Keep that path
+    # strict; only address 01 was observed returning multiple protocol frames.
+    if slave == 1:
+        frames = [
+            reply[i:i + size]
+            for i in range(len(reply) - size + 1)
+            if reply[i:i + 4] == header
+            and rtu_frame(reply[i:i + size - 2]) == reply[i:i + size]
+        ]
+        if len(frames) != 1:
+            raise BmsError(f"Expected one valid Felicity frame, got {len(frames)}")
+        reply = frames[0]
+
+    if len(reply) == 5 and reply[:2] == bytes([slave, 0x83]):
+        if rtu_frame(reply[:-2]) == reply:
+            raise BmsError(f"BMS exception 0x{reply[2]:02X}")
+    if len(reply) != size or reply[:4] != header:
+        raise BmsError("Unexpected Felicity reply address, function, count or length")
+    if rtu_frame(reply[:-2]) != reply:
+        raise BmsError("Invalid Felicity CRC")
+    return list(struct.unpack(f">{count}H", reply[4:-2]))
 
 
-def decode_info(words: list[int]) -> BatteryInfo:
-    if len(words) != 16:
-        raise BmsError("Identification must contain 16 registers")
-    if words[0] not in (48, 112, 119):
-        raise UnsupportedDevice(f"Unsupported device type: {words[0]}")
-    # EDMS StrReSNCode: decimal groups padded to four characters, NOT ASCII/hex.
-    length = words[9] if words[9] > 13 else 20
-    serial = None
-    if 14 <= length <= 20 and any(words[4:9]) and all(x <= 9999 for x in words[4:9]):
-        serial = "".join(f"{word:04d}" for word in words[4:9])[:length]
-    return BatteryInfo(words[0], words[1], serial, words[11])
+def signed16(value: int) -> int:
+    return value if value < 0x8000 else value - 0x10000
 
 
-def decode_data(words: list[int], device_type: int) -> dict[str, float | int | None]:
-    """Decode 74 words; publish only the eight configured cells."""
-    if len(words) != 74 or device_type not in (48, 112, 119):
-        raise BmsError("Invalid telemetry size or device type")
+def decode_data(words: list[int]) -> dict[str, float | int | None]:
+    """Decode the verified 38-word block; provisional fields kept explicit."""
+    if len(words) != REGISTER_COUNT:
+        raise BmsError("Invalid telemetry size")
+    reg = dict(enumerate(words, START_REGISTER))
+    if reg[16] != 8 or not 0 <= reg[37] <= 10:
+        raise UnsupportedDevice("Expected eight cells and up to ten temperature channels")
+
     result: dict[str, float | int | None] = {}
-    # key, register offset, decimal exponent, signed
-    fields = (
-        ("mode", 1, 0, False), ("flags", 2, 0, False),
-        ("fault_code", 3, 0, False), ("fault_flags", 4, 0, False),
-        ("alarm_flags", 5, 0, False), ("voltage", 6, -2, False),
-        ("current", 7, -1, True), ("ambient_temperature", 10, 0, True),
-        ("soc", 11, 0, False), ("soh", 12, 0, False), ("cycles", 13, 0, False),
-        ("charge_voltage_limit", 28, -2, False),
-        ("discharge_voltage_limit", 29, -2, False),
-        ("charge_current_limit", 30, -1, False),
-        ("discharge_current_limit", 31, -1, False),
-        ("cell_voltage_max_reported", 32, -3, False),
-        ("cell_voltage_min_reported", 34, -3, False),
-        ("temperature_max", 36, 0, True), ("temperature_min", 38, 0, True),
-    )
-    for key, offset, rate, signed in fields:
-        raw = words[offset]
-        if device_type == 119:
-            rate = {6: -1, 7: -2, 36: -1, 38: -1}.get(offset, rate)
-        if "temperature" in key and raw in (0x7FFF, 0x8000):
-            result[key] = None
-            continue
-        if signed and raw >= 0x8000:
-            raw -= 0x10000
-        result[key] = round(raw * 10 ** rate, max(0, -rate))
-    for key in ("soc", "soh"):
-        if result[key] > 100:
-            result[key] = None
-    for key, offset, rate in (
-        ("charged_capacity", 14, -2), ("charged_energy", 16, 0),
-        ("charge_time", 18, 0), ("discharged_capacity", 20, -2),
-        ("discharged_energy", 22, 0), ("discharge_time", 24, 0),
-        ("runtime", 26, 0),
-    ):
-        raw = words[offset] | (words[offset + 1] << 16)
-        result[key] = round(raw * 10 ** rate, max(0, -rate))
-    cell_values = []
-    for index in range(8):
-        raw = words[42 + index]
-        value = None if raw in (0, 0x7FFF, 0xFFFF) else round(raw / (100 if device_type == 119 else 1000), 3)
-        result[f"cell_voltage_{index + 1}"] = value
+    cells = [None if raw in (0, 0x7FFF, 0xFFFF) else raw / 1000 for raw in words[1:9]]
+    for i, value in enumerate(cells, 1):
+        result[f"cell_voltage_{i}"] = value
+    if all(v is not None for v in cells):
+        result["cell_voltage_min"] = min(cells)
+        result["cell_voltage_max"] = max(cells)
+        result["cell_voltage_mean"] = round(sum(cells) / 8, 4)
+        result["cell_voltage_delta"] = round((max(cells) - min(cells)) * 1000, 1)
+        result["cell_voltage_sum"] = round(sum(cells), 3)
+    temperatures = []
+    for i in range(10):
+        raw = reg[38 + i]
+        value = None if i >= reg[37] or raw in (0, 0x7FFF, 0xFFFF) else round(raw / 10 - 273.15, 2)
+        result[f"cell_temperature_{i + 1}"] = value
         if value is not None:
-            cell_values.append(value)
-        raw_temp = words[58 + index]
-        result[f"cell_temperature_{index + 1}"] = (
-            None if raw_temp in (0x7FFF, 0x8000)
-            else raw_temp - 65536 if raw_temp >= 32768 else raw_temp
-        )
-    complete = len(cell_values) == 8
-    result["cell_voltage_delta"] = round((max(cell_values) - min(cell_values)) * 1000, 1) if complete else None
-    result["cell_voltage_sum"] = round(sum(cell_values), 3) if complete else None
-    result["power"] = round(result["voltage"] * result["current"], 2)
+            temperatures.append(value)
+    result["temperature_min"] = min(temperatures) if temperatures else None
+    result["temperature_max"] = max(temperatures) if temperatures else None
+    result["voltage"] = None if reg[50] in (0, 0xFFFF) else reg[50] / 1000
+    result["soc"] = reg[51] if 0 <= reg[51] <= 100 else None
+    # Current scale/sign and capacity semantics have not been validated under load.
+    result["current_raw"] = signed16(reg[49])
+    result["current"] = signed16(reg[49]) / 10
+    result["power"] = round(result["voltage"] * result["current"], 2) if result["voltage"] is not None else None
+    result["capacity_estimated"] = ((reg[52] << 16) | reg[53]) / 1000
+    result["register_48"] = reg[48]
+    result["cell_count"] = reg[16]
+    result["temperature_count"] = reg[37]
     return result
 
 
-class BmsClient:
-    """One serialized TCP connection for both batteries; function 03 only."""
+@dataclass(frozen=True)
+class BatteryInfo:
+    """No serial or firmware is established by this telemetry block."""
+    device_type: int | None = None
+    subtype: int | None = None
+    serial: str | None = None
+    firmware: int | None = None
 
-    def __init__(self, host: str, port: int, mode: str, timeout: float = 3, delay: float = .2):
-        if mode not in ("rtu_over_tcp", "modbus_tcp"):
-            raise ValueError("Unknown transport")
+
+class BmsClient:
+    """One TCP connection per gateway; strictly sequential read-only requests."""
+
+    def __init__(self, host: str, port: int, mode: str = MODE, timeout: float = 3, delay: float = .5):
+        if mode != MODE:
+            raise ValueError("Gateway must use transparent Felicity RTU (ModBUS OFF)")
         self.host, self.port, self.mode = host, port, mode
         self.timeout, self.delay = timeout, delay
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._lock = asyncio.Lock()
-        self._transaction = 0
 
     async def close(self) -> None:
-        """Drop transport, also after incomplete/invalid replies."""
         writer, self._writer, self._reader = self._writer, None, None
         if writer is not None:
             writer.close()
@@ -137,62 +137,57 @@ class BmsClient:
             except (OSError, TimeoutError):
                 pass
 
+    async def _receive(self) -> bytes:
+        """Collect the TCP stream until an idle gap, as in the tested monitor."""
+        data = bytearray()
+        deadline = asyncio.get_running_loop().time() + self.timeout
+        while True:
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                break
+            try:
+                async with asyncio.timeout(min(IDLE_TIMEOUT, remaining) if data else remaining):
+                    chunk = await self._reader.read(MAX_REPLY)
+            except TimeoutError:
+                break
+            if not chunk:
+                raise BmsError("TCP disconnected")
+            data.extend(chunk)
+            if len(data) > MAX_REPLY:
+                raise BmsError("Reply too large")
+        if not data:
+            raise BmsError("No response")
+        return bytes(data)
+
     async def read(self, slave: int, start: int, count: int) -> list[int]:
-        if not 1 <= slave <= 247 or not 1 <= count <= 125 or not 0 <= start <= 65535:
-            raise ValueError("Invalid Modbus request")
+        if not 1 <= slave <= 247 or not 1 <= count <= 125 or not 0 <= start <= 65535 or start + count > 65536:
+            raise ValueError("Invalid read request")
         async with self._lock:
             try:
-                async with asyncio.timeout(self.timeout):
-                    if self._writer is None or self._writer.is_closing():
+                if self._writer is None or self._writer.is_closing():
+                    async with asyncio.timeout(self.timeout):
                         self._reader, self._writer = await asyncio.open_connection(self.host, self.port)
-                    pdu = struct.pack(">BHH", 3, start, count)
-                    if self.mode == "rtu_over_tcp":
-                        payload = bytes([slave]) + pdu
-                        self._writer.write(rtu_frame(payload))
-                    else:
-                        self._transaction = (self._transaction + 1) & 0xFFFF
-                        self._writer.write(struct.pack(">HHHB", self._transaction, 0, 6, slave) + pdu)
+                    await asyncio.sleep(1)
+                self._writer.write(rtu_frame(struct.pack(">BBHH", slave, 3, start, count)))
+                async with asyncio.timeout(self.timeout):
                     await self._writer.drain()
-                    if self.mode == "rtu_over_tcp":
-                        head = await self._reader.readexactly(3)
-                        if head[0] != slave or head[1] not in (3, 0x83):
-                            raise BmsError("Unexpected RTU address/function")
-                        if head[1] == 3 and head[2] != 2 * count:
-                            raise BmsError("Unexpected RTU byte count")
-                        tail = await self._reader.readexactly(2 if head[1] == 0x83 else head[2] + 2)
-                        reply = head + tail
-                        if crc16(reply[:-2]) != int.from_bytes(reply[-2:], "little"):
-                            raise BmsError("Invalid RTU CRC")
-                        response = reply[1:-2]
-                    else:
-                        head = await self._reader.readexactly(7)
-                        transaction, protocol, length, unit = struct.unpack(">HHHB", head)
-                        if transaction != self._transaction or protocol != 0 or unit != slave or not 3 <= length <= 253:
-                            raise BmsError("Invalid Modbus TCP header")
-                        response = await self._reader.readexactly(length - 1)
-                    if response[0] == 0x83:
-                        if len(response) != 2:
-                            raise BmsError("Invalid exception length")
-                        raise BmsError(f"Modbus exception {response[1]}")
-                    if response[0] != 3 or len(response) != 2 + count * 2 or response[1] != count * 2:
-                        raise BmsError("Unexpected response function/size")
-                    return list(struct.unpack(">" + "H" * count, response[2:]))
+                return decode_reply(await self._receive(), slave, count)
             except asyncio.CancelledError:
                 await self.close()
                 raise
-            except (OSError, TimeoutError, asyncio.IncompleteReadError, BmsError) as err:
+            except (OSError, TimeoutError, BmsError) as err:
+                # A timeout or malformed response may leave late bytes on a TCP
+                # stream. Discard the connection before polling another address.
                 await self.close()
                 raise BmsError(str(err) or type(err).__name__) from err
             finally:
                 await asyncio.sleep(self.delay)
 
     async def battery(self, slave: int, expected_serial: str | None = None) -> tuple[BatteryInfo, dict, list[int]]:
-        info = decode_info(await self.read(slave, 0xF800, 16))
-        if expected_serial and info.serial != expected_serial:
-            raise IdentityMismatch("Battery serial differs from configured device")
-        # Actual EDMS capture: three reads of at most 32 words, same 74-word map.
-        words = []
-        for start, count in ((0x1300, 32), (0x1320, 32), (0x1340, 10)):
-            words.extend(await self.read(slave, start, count))
-        return info, decode_data(words, info.device_type), words
+        """Read the exact block confirmed by the Windows monitoring script.
 
+        expected_serial is retained for compatibility with existing config entries;
+        the new telemetry does not expose a serial, so address identity is used.
+        """
+        words = await self.read(slave, START_REGISTER, REGISTER_COUNT)
+        return BatteryInfo(), decode_data(words), words

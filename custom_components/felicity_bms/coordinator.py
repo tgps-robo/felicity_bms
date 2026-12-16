@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import DOMAIN, POLL_SECONDS
-from .protocol import BmsClient, BmsError
+from .protocol import MODE, BmsClient, BmsError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN,
                          update_interval=timedelta(seconds=POLL_SECONDS), always_update=False)
-        self.client = BmsClient(entry.data["host"], entry.data["port"], entry.data["mode"], entry.data["timeout"])
+        self.client = BmsClient(entry.data["host"], entry.data["port"], MODE, entry.data["timeout"])
         self.batteries = entry.data["batteries"]
         self._offline: set[int] = set()
 

@@ -1,0 +1,171 @@
+{
+  "title": "Felicity BMS",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Подключение двух BMS Felicity",
+        "description": "Два аккумулятора по 8 ячеек. Настройте USR-DR164 перед подключением.",
+        "data": {
+          "host": "IP-адрес шлюза",
+          "port": "TCP-порт",
+          "mode": "Режим передачи",
+          "slave_1": "Адрес первой BMS",
+          "slave_2": "Адрес второй BMS",
+          "timeout": "Таймаут ответа, с"
+        },
+        "data_description": {
+          "host": "IP-адрес или имя USR-DR164 в локальной сети.",
+          "port": "Порт TCP Server (Socket A), например 8899.",
+          "mode": "Только прозрачный TCP. Установите ModBUS Enabled = OFF на шлюзе.",
+          "slave_1": "Адрес первой BMS, обычно 1.",
+          "slave_2": "Адрес второй BMS, обычно 2.",
+          "timeout": "Обычно 2 секунды; диапазон 1–10."
+        }
+      },
+      "reconfigure": {
+        "title": "Подключение двух BMS Felicity",
+        "description": "Два аккумулятора по 8 ячеек. Настройте USR-DR164 перед подключением.",
+        "data": {
+          "host": "IP-адрес шлюза",
+          "port": "TCP-порт",
+          "mode": "Режим передачи",
+          "slave_1": "Адрес первой BMS",
+          "slave_2": "Адрес второй BMS",
+          "timeout": "Таймаут ответа, с"
+        },
+        "data_description": {
+          "host": "IP-адрес или имя USR-DR164 в локальной сети.",
+          "port": "Порт TCP Server (Socket A), например 8899.",
+          "mode": "Только прозрачный TCP. Установите ModBUS Enabled = OFF на шлюзе.",
+          "slave_1": "Адрес первой BMS, обычно 1.",
+          "slave_2": "Адрес второй BMS, обычно 2.",
+          "timeout": "Обычно 2 секунды; диапазон 1–10."
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Укажите адрес шлюза.",
+      "duplicate_address": "Адреса BMS должны различаться.",
+      "unsupported_device": "Ожидается BMS Felicity с 8 ячейками.",
+      "cannot_connect": "Не удалось прочитать обе BMS. Проверьте TCP, RS485 и адреса. Остановите EDMS.",
+      "different_batteries": "Адреса изменились. При замене батарей удалите и добавьте интеграцию заново."
+    },
+    "abort": {
+      "already_configured": "Этот шлюз уже настроен.",
+      "reconfigure_successful": "Настройки обновлены."
+    }
+  },
+  "selector": {
+    "transport": {
+      "options": {
+        "felicity_rtu": "Felicity RTU через TCP (ModBUS OFF)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "voltage": {
+        "name": "Напряжение аккумулятора"
+      },
+      "current": {
+        "name": "Ток аккумулятора (предварительно)"
+      },
+      "power": {
+        "name": "Мощность аккумулятора (предварительно)"
+      },
+      "soc": {
+        "name": "Уровень заряда (предварительно)"
+      },
+      "capacity_estimated": {
+        "name": "Ёмкость (предварительно)"
+      },
+      "temperature_max": {
+        "name": "Максимальная температура (предварительно)"
+      },
+      "temperature_min": {
+        "name": "Минимальная температура (предварительно)"
+      },
+      "cell_voltage_delta": {
+        "name": "Разброс напряжений ячеек"
+      },
+      "cell_voltage_sum": {
+        "name": "Сумма напряжений ячеек"
+      },
+      "cell_voltage_min": {
+        "name": "Минимальное напряжение ячейки"
+      },
+      "cell_voltage_max": {
+        "name": "Максимальное напряжение ячейки"
+      },
+      "cell_voltage_mean": {
+        "name": "Среднее напряжение ячеек"
+      },
+      "current_raw": {
+        "name": "Сырое значение тока (регистр 49)"
+      },
+      "register_48": {
+        "name": "Сырое значение регистра 48"
+      },
+      "cell_count": {
+        "name": "Количество ячеек"
+      },
+      "temperature_count": {
+        "name": "Количество датчиков температуры"
+      },
+      "cell_voltage_1": {
+        "name": "Напряжение ячейки 1"
+      },
+      "cell_voltage_2": {
+        "name": "Напряжение ячейки 2"
+      },
+      "cell_voltage_3": {
+        "name": "Напряжение ячейки 3"
+      },
+      "cell_voltage_4": {
+        "name": "Напряжение ячейки 4"
+      },
+      "cell_voltage_5": {
+        "name": "Напряжение ячейки 5"
+      },
+      "cell_voltage_6": {
+        "name": "Напряжение ячейки 6"
+      },
+      "cell_voltage_7": {
+        "name": "Напряжение ячейки 7"
+      },
+      "cell_voltage_8": {
+        "name": "Напряжение ячейки 8"
+      },
+      "cell_temperature_1": {
+        "name": "Температурный канал 1 (предварительно)"
+      },
+      "cell_temperature_2": {
+        "name": "Температурный канал 2 (предварительно)"
+      },
+      "cell_temperature_3": {
+        "name": "Температурный канал 3 (предварительно)"
+      },
+      "cell_temperature_4": {
+        "name": "Температурный канал 4 (предварительно)"
+      },
+      "cell_temperature_5": {
+        "name": "Температурный канал 5 (предварительно)"
+      },
+      "cell_temperature_6": {
+        "name": "Температурный канал 6 (предварительно)"
+      },
+      "cell_temperature_7": {
+        "name": "Температурный канал 7 (предварительно)"
+      },
+      "cell_temperature_8": {
+        "name": "Температурный канал 8 (предварительно)"
+      },
+      "cell_temperature_9": {
+        "name": "Температурный канал 9 (предварительно)"
+      },
+      "cell_temperature_10": {
+        "name": "Температурный канал 10 (предварительно)"
+      }
+    }
+  }
+}

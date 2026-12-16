@@ -4,12 +4,17 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .coordinator import BmsCoordinator
+from .protocol import MODE
 
 type FelicityConfigEntry = ConfigEntry[BmsCoordinator]
 PLATFORMS = [Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: FelicityConfigEntry) -> bool:
+    # Upgrade the previous transport selection to the new read-only protocol.
+    # Physical gateway must be configured for transparent TCP (ModBUS OFF).
+    if entry.data.get("mode") != MODE:
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "mode": MODE})
     coordinator = BmsCoordinator(hass, entry)
     try:
         await coordinator.async_config_entry_first_refresh()
