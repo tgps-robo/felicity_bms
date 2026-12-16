@@ -1,5 +1,5 @@
 """Check configuration, sensor registry, recovery and unloading with Home Assistant."""
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -36,6 +36,13 @@ async def test_setup_entities_partial_failure_recovery_unload(hass, settings, cl
     assert sum(e.disabled_by is None for e in temps) == 8
     socs = {int(e.unique_id.split("_")[-2]): e for e in entities if e.unique_id.endswith("_soc")}
     assert hass.states.get(socs[1].entity_id).state == "75"
+    polls = {int(e.unique_id.split("_")[-3]): e for e in entities if e.unique_id.endswith("_last_poll")}
+    assert len(polls) == 2
+    snapshots = {slave: hass.states.get(e.entity_id) for slave, e in polls.items()}
+    assert all(s.attributes["online"] for s in snapshots.values())
+    assert snapshots[1].attributes["cells"] == [3.3] * 8
+    assert snapshots[2].attributes["voltage"] == 26.4
+    old_time = snapshots[1].state
     original = client.battery.side_effect
 
     async def partial(slave, expected_serial=None):
@@ -47,12 +54,20 @@ async def test_setup_entities_partial_failure_recovery_unload(hass, settings, cl
     await coordinator.async_refresh()
     assert hass.states.get(socs[1].entity_id).state == "unavailable"
     assert hass.states.get(socs[2].entity_id).state == "75"
+    failed = hass.states.get(polls[1].entity_id)
+    assert failed.state == old_time
+    assert not failed.attributes["online"]
+    assert failed.attributes["cells"] == [None] * 8
+    assert hass.states.get(polls[2].entity_id).attributes["online"]
     client.battery.side_effect = BmsError("offline")
     await coordinator.async_refresh()
     assert all(hass.states.get(e.entity_id).state == "unavailable" for e in socs.values())
+    assert all(not hass.states.get(e.entity_id).attributes["online"] for e in polls.values())
+    assert hass.states.get(polls[1].entity_id).state == old_time
     client.battery.side_effect = original
     await coordinator.async_refresh()
     assert all(hass.states.get(e.entity_id).state == "75" for e in socs.values())
+    assert all(hass.states.get(e.entity_id).attributes["online"] for e in polls.values())
     assert await hass.config_entries.async_unload(entry.entry_id)
     client.close.assert_awaited()
 
@@ -137,4 +152,25 @@ async def test_configure_custom_poll_interval(hass, settings, client):
     entry = result["result"]
     await hass.async_block_till_done()
     assert entry.runtime_data.update_interval == timedelta(seconds=60)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+@pytest.mark.asyncio
+async def test_last_poll_updates_even_if_measurements_are_unchanged(hass, settings, client):
+    result = await add(hass, settings)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+    await hass.async_block_till_done()
+    entries = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    polls = [e for e in entries if e.unique_id.endswith("_last_poll")]
+    assert len(polls) == 2
+    first = datetime(2026, 12, 16, 20, 0, tzinfo=UTC)
+    second = first + timedelta(seconds=5)
+    with patch("custom_components.felicity_bms.coordinator.datetime") as clock:
+        for stamp in (first, second):
+            clock.now.return_value = stamp
+            await entry.runtime_data.async_refresh()
+            for entity in polls:
+                state = hass.states.get(entity.entity_id)
+                assert datetime.fromisoformat(state.state) == stamp
+                assert state.attributes["online"]
     assert await hass.config_entries.async_unload(entry.entry_id)

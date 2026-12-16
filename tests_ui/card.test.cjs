@@ -1,0 +1,63 @@
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = require("node:path");
+const code = fs.readFileSync(path.join(__dirname,"../custom_components/felicity_bms/frontend/felicity-bms-card.js"),"utf8");
+const registry = new Map();
+const context = vm.createContext({
+  HTMLElement: class { attachShadow() { this.shadowRoot = {}; } },
+  customElements: {get:tag=>registry.get(tag), define:(tag,klass)=>registry.set(tag,klass)},
+  window: {},
+});
+vm.runInContext(code,context);
+vm.runInContext(code,context); // Loading twice must not redefine the custom element.
+const Card = registry.get("felicity-bms-card");
+function battery(address, online=true, gateway_id="a") {
+  return {state:"2026-12-16T19:15:00+00:00",attributes:{
+    felicity_bms_card:true,gateway_id,address,online,voltage:28.430,soc:75,
+    cells:[3.544,3.524,3.531,3.533,3.530,3.539,3.546,3.550],
+    temperatures:[20.1,21.2,22.3,23.4],
+  }};
+}
+function render(states,config={},locale="en") {
+  const card = new Card();
+  card.setConfig({type:"custom:felicity-bms-card",...config});
+  card.hass = {states,locale:{language:locale},config:{time_zone:"Europe/Kyiv"}};
+  return card;
+}
+test("auto discovery, 16 cells, 8 temperatures and precise voltage",()=>{
+  const card = render({"sensor.b":battery(2),"sensor.a":battery(1)});
+  const html=card.shadowRoot.innerHTML;
+  assert.equal((html.match(/class="cell"/g)||[]).length,16);
+  assert.equal((html.match(/class="temp"/g)||[]).length,8);
+  assert.match(html,/28\.430/);
+  assert.match(html,/3\.530/);
+  assert.match(html,/21:15:00/);
+  assert.ok(html.indexOf("Battery 1")<html.indexOf("Battery 2"));
+  assert.equal(context.window.customCards.length,1);
+});
+test("offline hides stale readings and retains the last successful time",()=>{
+  const card=render({"sensor.a":battery(1,false),"sensor.b":battery(2)});
+  const html=card.shadowRoot.innerHTML;
+  assert.equal((html.match(/28\.430/g)||[]).length,1);
+  assert.equal((html.match(/21:15:00/g)||[]).length,2);
+  assert.match(html,/Offline/);
+  card.hass={states:{"sensor.a":battery(1,false),"sensor.b":{...battery(2),state:"unavailable"}},language:"en",config:{time_zone:"Europe/Kyiv"}};
+  assert.doesNotMatch(card.shadowRoot.innerHTML,/28\.430/);
+});
+test("localized decimal precision, escaped title, null measurements",()=>{
+  const b=battery(1);b.attributes.cells[0]=null;b.attributes.temperatures[0]=null;
+  const card=render({"sensor.a":b,"sensor.b":battery(2)}, {title:"<script>unsafe</script>"},"ru");
+  const html=card.shadowRoot.innerHTML;
+  assert.match(html,/28,430/);assert.match(html,/&lt;script&gt;unsafe/);
+  assert.match(html,/— °C/);assert.doesNotMatch(html,/<script>/);
+});
+test("multiple gateways require explicit selection; missing and invalid config",()=>{
+  const states={"sensor.a":battery(1),"sensor.b":battery(2,true,"other")};
+  assert.match(render(states).shadowRoot.innerHTML,/Multiple gateways/);
+  assert.equal((render(states,{battery_1:"sensor.a",battery_2:"sensor.b"}).shadowRoot.innerHTML.match(/class="cell"/g)||[]).length,16);
+  assert.throws(()=>render(states,{battery_1:"sensor.a"}));
+  assert.throws(()=>render(states,{battery_1:"sensor.a",battery_2:"sensor.a"}));
+  assert.match(render({}).shadowRoot.innerHTML,/No BMS data yet/);
+});

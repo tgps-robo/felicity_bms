@@ -44,8 +44,14 @@ DESCRIPTIONS = [
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities(BmsSensor(entry.runtime_data, entry.entry_id, battery, desc)
-                       for battery in entry.data["batteries"] for desc in DESCRIPTIONS)
+    async_add_entities([
+        entity
+        for battery in entry.data["batteries"]
+        for entity in [
+            *(BmsSensor(entry.runtime_data, entry.entry_id, battery, desc) for desc in DESCRIPTIONS),
+            BmsPollSensor(entry.runtime_data, entry.entry_id, battery),
+        ]
+    ])
 
 
 class BmsSensor(BmsEntity, SensorEntity):
@@ -58,3 +64,47 @@ class BmsSensor(BmsEntity, SensorEntity):
         if not self.available:
             return None
         return self.coordinator.data[self.slave].values.get(self.entity_description.key)
+
+
+class BmsPollSensor(BmsEntity, SensorEntity):
+    """Timestamp and a live, consistent snapshot for the Lovelace card."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "last_poll"
+    _unrecorded_attributes = frozenset({
+        "voltage", "soc", "cells", "temperatures", "gateway_id",
+        "felicity_bms_card", "address",
+    })
+
+    def __init__(self, coordinator, entry_id, battery):
+        super().__init__(coordinator, entry_id, battery, "last_poll")
+        self._gateway_id = entry_id
+
+    @property
+    def available(self) -> bool:
+        # Remain readable during a failed poll so the last successful time is visible.
+        return True
+
+    @property
+    def native_value(self):
+        state = (self.coordinator.data or {}).get(self.slave)
+        return state.last_success if state else None
+
+    @property
+    def extra_state_attributes(self):
+        state = (self.coordinator.data or {}).get(self.slave)
+        online = bool(self.coordinator.last_update_success and state and state.available)
+        values = state.values if online else {}
+        count = values.get("temperature_count", 4)
+        count = max(0, min(10, count)) if isinstance(count, int) else 4
+        return {
+            "felicity_bms_card": True,
+            "gateway_id": self._gateway_id,
+            "address": self.slave,
+            "online": online,
+            "voltage": values.get("voltage"),
+            "soc": values.get("soc"),
+            "cells": [values.get(f"cell_voltage_{i}") for i in range(1, 9)],
+            "temperatures": [values.get(f"cell_temperature_{i}") for i in range(1, count + 1)],
+        }

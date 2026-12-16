@@ -1,7 +1,7 @@
 """One coordinator and serialized transport per gateway."""
 import logging
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -20,6 +20,7 @@ class BatteryState:
     raw: list[int] = field(default_factory=list)
     available: bool = False
     error: str | None = None
+    last_success: datetime | None = None
 
 
 class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
@@ -38,12 +39,14 @@ class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
             try:
                 _, values, raw = await self.client.battery(slave, battery.get("serial"))
             except BmsError as err:
-                result[slave] = BatteryState(error=str(err))
+                previous = (self.data or {}).get(slave)
+                result[slave] = BatteryState(
+                    error=str(err), last_success=previous.last_success if previous else None)
                 if slave not in self._offline:
                     _LOGGER.warning("BMS address %s unavailable: %s", slave, err)
                     self._offline.add(slave)
             else:
-                result[slave] = BatteryState(values, raw, True)
+                result[slave] = BatteryState(values, raw, True, last_success=datetime.now(UTC))
                 if slave in self._offline:
                     _LOGGER.info("BMS address %s connection restored", slave)
                     self._offline.remove(slave)
