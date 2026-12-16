@@ -7,6 +7,9 @@ from dataclasses import dataclass
 
 START_REGISTER = 16
 REGISTER_COUNT = 38
+EDMS_START_REGISTER = 0x1300
+EDMS_REGISTER_COUNT = 32
+EDMS_CYCLE_OFFSET = 13
 MODE = "felicity_rtu"
 IDLE_TIMEOUT = 0.4
 MAX_REPLY = 4096
@@ -60,6 +63,30 @@ def decode_reply(reply: bytes, slave: int, count: int) -> list[int]:
     if rtu_frame(reply[:-2]) != reply:
         raise BmsError("Invalid Felicity CRC")
     return list(struct.unpack(f">{count}H", reply[4:-2]))
+
+
+def decode_edms_reply(reply: bytes, slave: int, count: int) -> list[int]:
+    """Extract the standard RTU response seen in the recorded EDMS exchange."""
+    size = 5 + 2 * count
+    header = bytes([slave, 3, 2 * count])
+    frames = [
+        reply[i:i + size]
+        for i in range(len(reply) - size + 1)
+        if reply[i:i + 3] == header
+        and rtu_frame(reply[i:i + size - 2]) == reply[i:i + size]
+    ]
+    if len(frames) != 1:
+        raise BmsError(f"Expected one valid EDMS frame, got {len(frames)}")
+    return list(struct.unpack(f">{count}H", frames[0][3:-2]))
+
+
+def decode_cycles(words: list[int]) -> int:
+    """Return the BMS cycle counter only for a plausible EDMS telemetry block."""
+    if (len(words) != EDMS_REGISTER_COUNT or not 1500 <= words[6] <= 3500
+            or not 0 <= words[11] <= 100 or not 0 <= words[12] <= 100
+            or words[EDMS_CYCLE_OFFSET] == 0xFFFF):
+        raise BmsError("Unexpected EDMS cycle telemetry")
+    return words[EDMS_CYCLE_OFFSET]
 
 
 def signed16(value: int) -> int:
@@ -159,7 +186,7 @@ class BmsClient:
             raise BmsError("No response")
         return bytes(data)
 
-    async def read(self, slave: int, start: int, count: int) -> list[int]:
+    async def read(self, slave: int, start: int, count: int, *, edms: bool = False) -> list[int]:
         if not 1 <= slave <= 247 or not 1 <= count <= 125 or not 0 <= start <= 65535 or start + count > 65536:
             raise ValueError("Invalid read request")
         async with self._lock:
@@ -171,7 +198,8 @@ class BmsClient:
                 self._writer.write(rtu_frame(struct.pack(">BBHH", slave, 3, start, count)))
                 async with asyncio.timeout(self.timeout):
                     await self._writer.drain()
-                return decode_reply(await self._receive(), slave, count)
+                decoder = decode_edms_reply if edms else decode_reply
+                return decoder(await self._receive(), slave, count)
             except asyncio.CancelledError:
                 await self.close()
                 raise
@@ -191,3 +219,8 @@ class BmsClient:
         """
         words = await self.read(slave, START_REGISTER, REGISTER_COUNT)
         return BatteryInfo(), decode_data(words), words
+
+    async def cycles(self, slave: int) -> int:
+        """Read the optional EDMS cycle counter without changing primary telemetry."""
+        words = await self.read(slave, EDMS_START_REGISTER, EDMS_REGISTER_COUNT, edms=True)
+        return decode_cycles(words)

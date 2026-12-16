@@ -42,6 +42,11 @@ async def test_setup_entities_partial_failure_recovery_unload(hass, settings, cl
     assert all(s.attributes["online"] for s in snapshots.values())
     assert snapshots[1].attributes["cells"] == [3.3] * 8
     assert snapshots[2].attributes["voltage"] == 26.4
+    assert snapshots[1].attributes["cycles"] == 11
+    assert snapshots[2].attributes["cycles"] == 14
+    cycles = {int(e.unique_id.split("_")[-2]): e for e in entities if e.unique_id.endswith("_cycles")}
+    assert hass.states.get(cycles[1].entity_id).state == "11"
+    assert hass.states.get(cycles[2].entity_id).state == "14"
     old_time = snapshots[1].state
     original = client.battery.side_effect
 
@@ -173,4 +178,33 @@ async def test_last_poll_updates_even_if_measurements_are_unchanged(hass, settin
                 state = hass.states.get(entity.entity_id)
                 assert datetime.fromisoformat(state.state) == stamp
                 assert state.attributes["online"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.asyncio
+async def test_optional_cycles_independent_cached_and_refreshed(hass, settings, client):
+    def optional_read(slave):
+        if slave == 2:
+            raise BmsError("EDMS unsupported")
+        return 0
+
+    client.cycles.side_effect = optional_read
+    result = await add(hass, settings)
+    entry = result["result"]
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert all(state.available for state in coordinator.data.values())
+    assert coordinator.data[1].values["cycles"] == 0
+    assert coordinator.data[2].values["cycles"] is None
+    assert client.cycles.await_count == 2
+    await coordinator.async_refresh()
+    assert client.cycles.await_count == 2
+    assert coordinator.data[1].values["cycles"] == 0
+    coordinator._cycles_due = {1: 0, 2: 0}
+    client.cycles.side_effect = lambda slave: {1: 12, 2: 15}[slave]
+    await coordinator.async_refresh()
+    assert client.cycles.await_count == 4
+    assert coordinator.data[1].values["cycles"] == 12
+    assert coordinator.data[2].values["cycles"] == 15
+    assert all(state.available for state in coordinator.data.values())
     assert await hass.config_entries.async_unload(entry.entry_id)

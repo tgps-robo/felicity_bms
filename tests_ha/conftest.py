@@ -27,6 +27,7 @@ def client():
         }, [0] * 38
 
     api.battery.side_effect = battery
+    api.cycles.side_effect = lambda slave: {1: 11, 2: 14}[slave]
     with patch("custom_components.felicity_bms.config_flow.BmsClient", return_value=api), patch(
         "custom_components.felicity_bms.coordinator.BmsClient", return_value=api
     ):

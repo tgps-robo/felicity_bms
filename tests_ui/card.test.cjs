@@ -15,7 +15,7 @@ vm.runInContext(code,context); // Loading twice must not redefine the custom ele
 const Card = registry.get("felicity-bms-card");
 function battery(address, online=true, gateway_id="a") {
   return {state:"2026-12-16T19:15:00+00:00",attributes:{
-    felicity_bms_card:true,gateway_id,address,online,voltage:28.430,soc:75,
+    felicity_bms_card:true,gateway_id,address,online,voltage:28.430,soc:75,cycles:address===1?11:14,
     cells:[3.544,3.524,3.531,3.533,3.530,3.539,3.546,3.550],
     temperatures:[20.1,21.2,22.3,23.4],
   }};
@@ -60,4 +60,19 @@ test("multiple gateways require explicit selection; missing and invalid config",
   assert.throws(()=>render(states,{battery_1:"sensor.a"}));
   assert.throws(()=>render(states,{battery_1:"sensor.a",battery_2:"sensor.a"}));
   assert.match(render({}).shadowRoot.innerHTML,/No BMS data yet/);
+});
+
+test("individual cycle counters, true zero and missing/offline values",()=>{
+  const a=battery(1),b=battery(2);
+  let html=render({"sensor.a":a,"sensor.b":b}).shadowRoot.innerHTML;
+  assert.match(html,/<span>Charge cycles<\/span><strong>11<\/strong>/);
+  assert.match(html,/<span>Charge cycles<\/span><strong>14<\/strong>/);
+  a.attributes.cycles=0;
+  b.attributes.online=false;
+  html=render({"sensor.a":a,"sensor.b":b},{}, "ru").shadowRoot.innerHTML;
+  assert.match(html,/<span>Циклы зарядки<\/span><strong>0<\/strong>/);
+  assert.match(html,/<span>Циклы зарядки<\/span><strong>—<\/strong>/);
+  b.attributes.online=true;delete b.attributes.cycles;
+  html=render({"sensor.a":a,"sensor.b":b}).shadowRoot.innerHTML;
+  assert.match(html,/<span>Charge cycles<\/span><strong>—<\/strong>/);
 });

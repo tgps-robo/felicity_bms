@@ -2,6 +2,7 @@
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -11,6 +12,7 @@ from .const import DOMAIN, POLL_SECONDS
 from .protocol import MODE, BmsClient, BmsError
 
 _LOGGER = logging.getLogger(__name__)
+CYCLES_POLL_SECONDS = 300
 
 
 @dataclass
@@ -31,6 +33,8 @@ class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
         self.client = BmsClient(entry.data["host"], entry.data["port"], MODE, entry.data["timeout"])
         self.batteries = entry.data["batteries"]
         self._offline: set[int] = set()
+        self._cycles: dict[int, int | None] = {}
+        self._cycles_due: dict[int, float] = {}
 
     async def _async_update_data(self) -> dict[int, BatteryState]:
         result = {}
@@ -39,6 +43,8 @@ class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
             try:
                 _, values, raw = await self.client.battery(slave, battery.get("serial"))
             except BmsError as err:
+                self._cycles.pop(slave, None)
+                self._cycles_due.pop(slave, None)
                 previous = (self.data or {}).get(slave)
                 result[slave] = BatteryState(
                     error=str(err), last_success=previous.last_success if previous else None)
@@ -52,5 +58,18 @@ class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
                     self._offline.remove(slave)
         if not any(state.available for state in result.values()):
             raise UpdateFailed("Both configured BMS devices are unavailable")
+        # Preserve the primary two-battery poll. The slow-changing cycle counter
+        # is read separately and never determines primary battery availability.
+        for slave, state in result.items():
+            if not state.available:
+                continue
+            if monotonic() >= self._cycles_due.get(slave, 0):
+                try:
+                    self._cycles[slave] = await self.client.cycles(slave)
+                except BmsError as err:
+                    self._cycles[slave] = None
+                    _LOGGER.debug("Optional EDMS cycle read failed for BMS %s: %s", slave, err)
+                self._cycles_due[slave] = monotonic() + CYCLES_POLL_SECONDS
+            state.values["cycles"] = self._cycles.get(slave)
         return result
 

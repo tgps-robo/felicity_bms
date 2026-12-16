@@ -28,6 +28,7 @@ DESCRIPTIONS = [
     description("current", "A", SensorDeviceClass.CURRENT),
     description("power", "W", SensorDeviceClass.POWER),
     description("soc", "%", SensorDeviceClass.BATTERY),
+    description("cycles", diagnostic=True),
     description("capacity_estimated", "Ah"),
     description("temperature_max", "°C", SensorDeviceClass.TEMPERATURE),
     description("temperature_min", "°C", SensorDeviceClass.TEMPERATURE),
@@ -73,7 +74,7 @@ class BmsPollSensor(BmsEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_translation_key = "last_poll"
     _unrecorded_attributes = frozenset({
-        "voltage", "soc", "cells", "temperatures", "gateway_id",
+        "voltage", "soc", "cycles", "cells", "temperatures", "gateway_id",
         "felicity_bms_card", "address",
     })
 
@@ -105,6 +106,7 @@ class BmsPollSensor(BmsEntity, SensorEntity):
             "online": online,
             "voltage": values.get("voltage"),
             "soc": values.get("soc"),
+            "cycles": values.get("cycles"),
             "cells": [values.get(f"cell_voltage_{i}") for i in range(1, 9)],
             "temperatures": [values.get(f"cell_temperature_{i}") for i in range(1, count + 1)],
         }

@@ -1,4 +1,4 @@
-/* Felicity BMS dashboard card — alfa.1.0.5. No external dependencies. */
+/* Felicity BMS dashboard card — alfa.1.0.6. No external dependencies. */
 (() => {
   "use strict";
   const TAG = "felicity-bms-card";
@@ -6,17 +6,17 @@
 
   const dict = {
     en: {battery:"Battery", online:"Online", offline:"Offline", cells:"Cell voltages",
-      temps:"Temperature sensors", poll:"Last successful poll", never:"No successful poll",
+      cycles:"Charge cycles", temps:"Temperature sensors", poll:"Last successful poll", never:"No successful poll",
       empty:"No temperature channels", missing:"No BMS data yet. Check that Felicity BMS alfa.1.0.5 or later is loaded.",
       multiple:"Multiple gateways detected. Specify battery_1 and battery_2 in the card configuration.",
       invalid:"Choose two different last-poll sensors.", provisional:"SOC and temperature scaling are provisional."},
     ru: {battery:"Аккумулятор", online:"На связи", offline:"Нет связи", cells:"Напряжение ячеек",
-      temps:"Датчики температуры", poll:"Последний успешный опрос", never:"Нет успешного опроса",
+      cycles:"Циклы зарядки", temps:"Датчики температуры", poll:"Последний успешный опрос", never:"Нет успешного опроса",
       empty:"Нет температурных каналов", missing:"Нет данных BMS. Проверьте, что интеграция Felicity BMS alfa.1.0.5 или новее загружена.",
       multiple:"Обнаружено несколько шлюзов. Укажите battery_1 и battery_2 в настройках карточки.",
       invalid:"Выберите два разных сенсора последнего опроса.", provisional:"SOC и масштаб температуры пока предварительные."},
     uk: {battery:"Акумулятор", online:"На зв’язку", offline:"Немає зв’язку", cells:"Напруга комірок",
-      temps:"Датчики температури", poll:"Останнє успішне опитування", never:"Немає успішного опитування",
+      cycles:"Цикли заряджання", temps:"Датчики температури", poll:"Останнє успішне опитування", never:"Немає успішного опитування",
       empty:"Немає температурних каналів", missing:"Немає даних BMS. Перевірте, що інтеграція Felicity BMS alfa.1.0.5 або новіша завантажена.",
       multiple:"Виявлено кілька шлюзів. Вкажіть battery_1 і battery_2 у налаштуваннях картки.",
       invalid:"Виберіть два різні сенсори останнього опитування.", provisional:"SOC і масштаб температури поки попередні."},
@@ -80,6 +80,8 @@
     .metric-label { font-size:10px; color:var(--secondary-text-color,#68717d); margin-inline-end:5px; font-weight:600; letter-spacing:.06em; }
     .meter { height:8px; border-radius:8px; background:var(--divider-color,#dce2e4); overflow:hidden; margin-bottom:13px; }
     .fill { height:100%; background:var(--success-color,#2a9d73); border-radius:8px; }
+    .cycles { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin:0 0 13px; font-size:13px; }
+    .cycles span { color:var(--secondary-text-color,#68717d); font-size:11px; }
     .section-label { margin:0 0 8px; font-size:11px; font-weight:600; color:var(--secondary-text-color,#68717d); }
     .terminal-row { display:flex; justify-content:space-between; padding:0 18px; height:12px; }
     .terminal { width:28px; border:1px solid var(--divider-color,#b9bfc7); border-bottom:0;
@@ -147,6 +149,7 @@
       const online = !!state && state.state !== "unavailable" && a.felicity_bms_card === true && a.online === true;
       const voltage = online ? a.voltage : null;
       const soc = online && numeric(a.soc) && a.soc >= 0 && a.soc <= 100 ? a.soc : null;
+      const cycles = online && Number.isInteger(a.cycles) && a.cycles >= 0 ? a.cycles : null;
       const address = numeric(a.address) ? a.address : index + 1;
       const timestamp = pollDate(state?.state, locale, tz);
       const cells = Array.from({length:8},(_,i) => online && Array.isArray(a.cells) ? a.cells[i] : null);
@@ -158,6 +161,7 @@
         <div class="values"><span class="voltage">${decimal(voltage,3,locale)}<span class="unit">V</span></span>
           <span class="soc"><span class="metric-label">SOC</span>${decimal(soc,0,locale)} %</span></div>
         <div class="meter" role="meter" aria-label="SOC" aria-valuemin="0" aria-valuemax="100" ${soc===null?'aria-valuetext="—"':`aria-valuenow="${soc}"`}><div class="fill" style="width:${soc??0}%"></div></div>
+        <div class="cycles"><span>${esc(t.cycles)}</span><strong>${decimal(cycles,0,locale)}</strong></div>
         <div class="section-label">${esc(t.cells)}</div>
         <div class="terminal-row" aria-hidden="true"><span class="terminal">−</span><span class="terminal">+</span></div>
         <div class="case">${cells.map((v,i)=>`<div class="cell"><span class="cell-index">C${i+1}</span><span class="cell-value">${decimal(v,3,locale)}</span><span class="cell-unit">V</span></div>`).join("")}</div>
@@ -169,6 +173,6 @@
   customElements.define(TAG,FelicityBmsCard);
   window.customCards = window.customCards || [];
   if (!window.customCards.some(card=>card.type===TAG)) window.customCards.push({
-    type:TAG, name:"Felicity BMS", description:"Two batteries, cell voltages, SOC, temperatures and last poll", preview:true,
+    type:TAG, name:"Felicity BMS", description:"Two batteries, cell voltages, SOC, charge cycles, temperatures and last poll", preview:true,
   });
 })();
