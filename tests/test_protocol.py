@@ -103,7 +103,8 @@ class DecoderTests(unittest.TestCase):
 
     def test_signed_unknown_and_missing(self):
         words = protocol.decode_reply(FRAME2, 2, 38)
-        words[49 - 16] = 0xFF85
+        words[48 - 16] = 123
+        words[49 - 16] = 0
         words[17 - 16] = 0x7FFF
         words[51 - 16] = 101
         values = protocol.decode_data(words)
@@ -111,6 +112,47 @@ class DecoderTests(unittest.TestCase):
         self.assertIsNone(values["cell_voltage_1"])
         self.assertIsNone(values.get("cell_voltage_delta"))
         self.assertIsNone(values["soc"])
+
+    def test_charge_current_matches_edms_and_inverter(self):
+        # Measured charge magnitudes from the two batteries, replayed in
+        # CRC-valid synthetic frames. No device IDs or private gateway data.
+        total = 0
+        for slave, original, magnitude, millivolts, edms_current in (
+            (1, FRAME1, 109, 26870, 65427),
+            (2, FRAME2, 125, 26880, 65411),
+        ):
+            words = protocol.decode_reply(original, slave, 38)
+            words[48 - 16], words[49 - 16], words[50 - 16] = magnitude, 0, millivolts
+            reply = protocol.rtu_frame(struct.pack(">BBH", slave, 3, 38)
+                                       + struct.pack(">38H", *words))
+            if slave == 1:
+                reply = PREFIX + reply
+            data = protocol.decode_data(protocol.decode_reply(reply, slave, 38))
+            self.assertEqual(data["current_raw"], -magnitude)
+            self.assertEqual(data["current"], protocol.signed16(edms_current) / 10)
+            self.assertEqual(data["voltage"], millivolts / 1000)
+            self.assertEqual(data["power"], round(data["voltage"] * data["current"], 2))
+            total += data["current"]
+        self.assertAlmostEqual(total, -23.4)
+
+    def test_discharge_zero_and_net_current(self):
+        words = protocol.decode_reply(FRAME2, 2, 38)
+        for charge, discharge, expected in ((0, 42, 4.2), (0, 0, 0), (25, 80, 5.5)):
+            words[48 - 16], words[49 - 16] = charge, discharge
+            data = protocol.decode_data(words)
+            self.assertEqual(data["current"], expected)
+            self.assertEqual(data["power"], round(data["voltage"] * expected, 2))
+
+    def test_invalid_current_does_not_break_other_telemetry(self):
+        words = protocol.decode_reply(FRAME2, 2, 38)
+        for charge, discharge in ((0xFFFF, 0), (0, 0xFFFF), (0x7FFF, 1), (0, 0x8000)):
+            words[48 - 16], words[49 - 16] = charge, discharge
+            data = protocol.decode_data(words)
+            self.assertIsNone(data["current_raw"])
+            self.assertIsNone(data["current"])
+            self.assertIsNone(data["power"])
+            self.assertEqual(data["voltage"], 28.44)
+            self.assertEqual(data["soc"], 100)
 
     def test_invalid_cell_count(self):
         words = protocol.decode_reply(FRAME2, 2, 38)

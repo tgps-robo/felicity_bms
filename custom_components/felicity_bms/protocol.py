@@ -139,10 +139,19 @@ def decode_data(words: list[int]) -> dict[str, float | int | None]:
     result["temperature_max"] = max(temperatures) if temperatures else None
     result["voltage"] = None if reg[50] in (0, 0xFFFF) else reg[50] / 1000
     result["soc"] = reg[51] if 0 <= reg[51] <= 100 else None
-    # Current scale/sign and capacity semantics have not been validated under load.
-    result["current_raw"] = signed16(reg[49])
-    result["current"] = signed16(reg[49]) / 10
-    result["power"] = round(result["voltage"] * result["current"], 2) if result["voltage"] is not None else None
+    # Two directional magnitudes in deciamperes. Charge (48) was verified
+    # against signed EDMS 0x1307 on both LPBF24200-M batteries during charging.
+    # Preserve the established direction convention: discharge +, charge -.
+    charge, discharge = reg[48], reg[49]
+    # A high-bit/invalid magnitude must not become a spurious huge current.
+    current_raw = discharge - charge if charge < 0x7FFF and discharge < 0x7FFF else None
+    result["current_raw"] = current_raw
+    result["current"] = current_raw / 10 if current_raw is not None else None
+    result["power"] = (
+        round(result["voltage"] * result["current"], 2)
+        if result["voltage"] is not None and result["current"] is not None else None
+    )
+    # Capacity semantics have not been validated.
     result["capacity_estimated"] = ((reg[52] << 16) | reg[53]) / 1000
     result["register_48"] = reg[48]
     result["cell_count"] = reg[16]

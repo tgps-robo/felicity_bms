@@ -43,6 +43,7 @@ async def test_setup_entities_partial_failure_recovery_unload(hass, settings, cl
     assert all(s.attributes["online"] for s in snapshots.values())
     assert snapshots[1].attributes["cells"] == [3.3] * 8
     assert snapshots[2].attributes["voltage"] == 26.4
+    assert all(s.attributes["current"] == -12.3 for s in snapshots.values())
     assert snapshots[1].attributes["cycles"] == 11
     assert snapshots[2].attributes["cycles"] == 14
     for slave, snapshot in snapshots.items():
@@ -69,6 +70,7 @@ async def test_setup_entities_partial_failure_recovery_unload(hass, settings, cl
     assert not failed.attributes["online"]
     assert failed.attributes["serial_number"] is None
     assert failed.attributes["cycles"] is None
+    assert failed.attributes["current"] is None
     assert failed.attributes["cells"] == [None] * 8
     assert hass.states.get(polls[2].entity_id).attributes["online"]
     client.battery.side_effect = BmsError("offline")
