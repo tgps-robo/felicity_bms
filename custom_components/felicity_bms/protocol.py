@@ -10,6 +10,8 @@ REGISTER_COUNT = 38
 EDMS_START_REGISTER = 0x1300
 EDMS_REGISTER_COUNT = 32
 EDMS_CYCLE_OFFSET = 13
+EDMS_INFO_REGISTER = 0xF800
+EDMS_INFO_COUNT = 16
 MODE = "felicity_rtu"
 IDLE_TIMEOUT = 0.4
 MAX_REPLY = 4096
@@ -87,6 +89,21 @@ def decode_cycles(words: list[int]) -> int:
             or words[EDMS_CYCLE_OFFSET] == 0xFFFF):
         raise BmsError("Unexpected EDMS cycle telemetry")
     return words[EDMS_CYCLE_OFFSET]
+
+
+def decode_serial(words: list[int]) -> str:
+    """Read the decimal groups and SN length used by EDMS, preserving leading zeros."""
+    if len(words) != EDMS_INFO_COUNT or words[0] not in (48, 112, 119):
+        raise BmsError("Unexpected EDMS identification block")
+    groups = words[4:9]
+    # EDMS defaults to all five groups for firmware reporting a length below 14.
+    length = words[9] if words[9] > 13 else 20
+    if length > 20 or any(word > 9999 for word in groups):
+        raise BmsError("Invalid EDMS serial format")
+    serial = "".join(f"{word:04d}" for word in groups)[:length]
+    if not serial.strip("0"):
+        raise BmsError("Empty EDMS serial")
+    return serial
 
 
 def signed16(value: int) -> int:
@@ -224,3 +241,8 @@ class BmsClient:
         """Read the optional EDMS cycle counter without changing primary telemetry."""
         words = await self.read(slave, EDMS_START_REGISTER, EDMS_REGISTER_COUNT, edms=True)
         return decode_cycles(words)
+
+    async def serial_number(self, slave: int) -> str:
+        """Read identification separately from the primary Felicity telemetry."""
+        words = await self.read(slave, EDMS_INFO_REGISTER, EDMS_INFO_COUNT, edms=True)
+        return decode_serial(words)

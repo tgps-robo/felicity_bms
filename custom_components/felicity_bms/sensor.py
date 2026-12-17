@@ -75,7 +75,7 @@ class BmsPollSensor(BmsEntity, SensorEntity):
     _attr_translation_key = "last_poll"
     _unrecorded_attributes = frozenset({
         "voltage", "soc", "cycles", "cells", "temperatures", "gateway_id",
-        "felicity_bms_card", "address",
+        "felicity_bms_card", "address", "serial_number",
     })
 
     def __init__(self, coordinator, entry_id, battery):
@@ -104,6 +104,7 @@ class BmsPollSensor(BmsEntity, SensorEntity):
             "gateway_id": self._gateway_id,
             "address": self.slave,
             "online": online,
+            "serial_number": state.serial_number if online else None,
             "voltage": values.get("voltage"),
             "soc": values.get("soc"),
             "cycles": values.get("cycles"),

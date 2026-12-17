@@ -23,6 +23,7 @@ class BatteryState:
     available: bool = False
     error: str | None = None
     last_success: datetime | None = None
+    serial_number: str | None = None  # Keep identifiers out of diagnostic values and raw data.
 
 
 class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
@@ -35,6 +36,7 @@ class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
         self._offline: set[int] = set()
         self._cycles: dict[int, int | None] = {}
         self._cycles_due: dict[int, float] = {}
+        self._serials: dict[int, str] = {}
 
     async def _async_update_data(self) -> dict[int, BatteryState]:
         result = {}
@@ -45,6 +47,7 @@ class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
             except BmsError as err:
                 self._cycles.pop(slave, None)
                 self._cycles_due.pop(slave, None)
+                self._serials.pop(slave, None)
                 previous = (self.data or {}).get(slave)
                 result[slave] = BatteryState(
                     error=str(err), last_success=previous.last_success if previous else None)
@@ -69,7 +72,15 @@ class BmsCoordinator(DataUpdateCoordinator[dict[int, BatteryState]]):
                 except BmsError as err:
                     self._cycles[slave] = None
                     _LOGGER.debug("Optional EDMS cycle read failed for BMS %s: %s", slave, err)
+                # A successful identification is stable until this address goes offline.
+                # Retry missing serials only on the slow schedule, even if cycles failed.
+                if slave not in self._serials:
+                    try:
+                        self._serials[slave] = await self.client.serial_number(slave)
+                    except BmsError as err:
+                        _LOGGER.debug("Optional EDMS identification failed for BMS %s: %s", slave, err)
                 self._cycles_due[slave] = monotonic() + CYCLES_POLL_SECONDS
             state.values["cycles"] = self._cycles.get(slave)
+            state.serial_number = self._serials.get(slave)
         return result
 

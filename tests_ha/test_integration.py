@@ -9,6 +9,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.felicity_bms.const import DOMAIN
+from custom_components.felicity_bms.diagnostics import async_get_config_entry_diagnostics
 from custom_components.felicity_bms.protocol import BmsError, UnsupportedDevice
 from custom_components.felicity_bms.sensor import DESCRIPTIONS
 
@@ -44,6 +45,10 @@ async def test_setup_entities_partial_failure_recovery_unload(hass, settings, cl
     assert snapshots[2].attributes["voltage"] == 26.4
     assert snapshots[1].attributes["cycles"] == 11
     assert snapshots[2].attributes["cycles"] == 14
+    for slave, snapshot in snapshots.items():
+        assert snapshot.attributes["serial_number"] == f"{slave:018d}"
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert all(f"{slave:018d}" not in str(diagnostics) for slave in snapshots)
     cycles = {int(e.unique_id.split("_")[-2]): e for e in entities if e.unique_id.endswith("_cycles")}
     assert hass.states.get(cycles[1].entity_id).state == "11"
     assert hass.states.get(cycles[2].entity_id).state == "14"
@@ -62,6 +67,8 @@ async def test_setup_entities_partial_failure_recovery_unload(hass, settings, cl
     failed = hass.states.get(polls[1].entity_id)
     assert failed.state == old_time
     assert not failed.attributes["online"]
+    assert failed.attributes["serial_number"] is None
+    assert failed.attributes["cycles"] is None
     assert failed.attributes["cells"] == [None] * 8
     assert hass.states.get(polls[2].entity_id).attributes["online"]
     client.battery.side_effect = BmsError("offline")
@@ -70,7 +77,10 @@ async def test_setup_entities_partial_failure_recovery_unload(hass, settings, cl
     assert all(not hass.states.get(e.entity_id).attributes["online"] for e in polls.values())
     assert hass.states.get(polls[1].entity_id).state == old_time
     client.battery.side_effect = original
+    client.serial_number.side_effect = lambda slave: f"{slave + 10:018d}"
     await coordinator.async_refresh()
+    assert hass.states.get(polls[1].entity_id).attributes["serial_number"] == f"{11:018d}"
+    assert hass.states.get(polls[2].entity_id).attributes["serial_number"] == f"{12:018d}"
     assert all(hass.states.get(e.entity_id).state == "75" for e in socs.values())
     assert all(hass.states.get(e.entity_id).attributes["online"] for e in polls.values())
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -189,6 +199,7 @@ async def test_optional_cycles_independent_cached_and_refreshed(hass, settings, 
         return 0
 
     client.cycles.side_effect = optional_read
+    client.serial_number.side_effect = [BmsError("no identification"), f"{2:018d}", f"{1:018d}"]
     result = await add(hass, settings)
     entry = result["result"]
     await hass.async_block_till_done()
@@ -196,14 +207,20 @@ async def test_optional_cycles_independent_cached_and_refreshed(hass, settings, 
     assert all(state.available for state in coordinator.data.values())
     assert coordinator.data[1].values["cycles"] == 0
     assert coordinator.data[2].values["cycles"] is None
+    assert coordinator.data[1].serial_number is None
+    assert coordinator.data[2].serial_number == f"{2:018d}"
     assert client.cycles.await_count == 2
     await coordinator.async_refresh()
     assert client.cycles.await_count == 2
+    assert client.serial_number.await_count == 2
     assert coordinator.data[1].values["cycles"] == 0
     coordinator._cycles_due = {1: 0, 2: 0}
     client.cycles.side_effect = lambda slave: {1: 12, 2: 15}[slave]
     await coordinator.async_refresh()
     assert client.cycles.await_count == 4
+    assert client.serial_number.await_count == 3
+    assert coordinator.data[1].serial_number == f"{1:018d}"
+    assert coordinator.data[2].serial_number == f"{2:018d}"
     assert coordinator.data[1].values["cycles"] == 12
     assert coordinator.data[2].values["cycles"] == 15
     assert all(state.available for state in coordinator.data.values())

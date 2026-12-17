@@ -76,3 +76,30 @@ test("individual cycle counters, true zero and missing/offline values",()=>{
   html=render({"sensor.a":a,"sensor.b":b}).shadowRoot.innerHTML;
   assert.match(html,/<span>Charge cycles<\/span><strong>—<\/strong>/);
 });
+
+test("serial and cycles stay paired by battery, including manual order and updates",()=>{
+  const a=battery(1), b=battery(2);
+  a.attributes.serial_number="001234567890123456";
+  b.attributes.serial_number="99999999999999999999";
+  const states={"sensor.a":a,"sensor.b":b};
+  const card=render(states,{battery_1:"sensor.b",battery_2:"sensor.a"},"ru");
+  const panels=card.shadowRoot.innerHTML.split('<section class="pack ').slice(1);
+  assert.match(panels[0],/Аккумулятор 2.*Серийный номер<\/span><strong>99999999999999999999<\/strong>.*Циклы зарядки<\/span><strong>14<\/strong>/s);
+  assert.match(panels[1],/Аккумулятор 1.*001234567890123456.*Циклы зарядки<\/span><strong>11<\/strong>/s);
+  a.attributes.serial_number="001234567890123457";
+  card.hass={states,language:"ru"};
+  assert.match(card.shadowRoot.innerHTML,/001234567890123457/);
+  b.attributes.online=false;
+  card.hass={states,language:"uk"};
+  assert.match(card.shadowRoot.innerHTML,/Серійний номер<\/span><strong>—<\/strong>/);
+  assert.doesNotMatch(card.shadowRoot.innerHTML,/99999999999999999999/);
+});
+
+test("absent serial is a dash and serial text is escaped",()=>{
+  const b=battery(2);
+  b.attributes.serial_number="<b>unsafe</b>";
+  const html=render({"sensor.a":battery(1),"sensor.b":b}).shadowRoot.innerHTML;
+  assert.match(html,/Serial number<\/span><strong>—<\/strong>/);
+  assert.match(html,/&lt;b&gt;unsafe&lt;\/b&gt;/);
+  assert.doesNotMatch(html,/<b>unsafe/);
+});

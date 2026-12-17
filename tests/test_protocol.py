@@ -29,6 +29,7 @@ FRAME2 = bytes.fromhex(
 )
 PREFIX = protocol.rtu_frame(bytes([1, 3, 76]) + bytes(76))
 EDMS_WORDS = json.loads((Path(__file__).parent / "fixtures/edms_cycle_telemetry.json").read_text())
+INFO_WORDS = [112, 2303, 0, 0, 12, 3456, 7890, 1234, 5600, 18, 0, 519, 0, 0, 0, 0]
 
 
 def edms_frame(slave, words=None):
@@ -83,6 +84,23 @@ class DecoderTests(unittest.TestCase):
         with self.assertRaises(protocol.BmsError):
             protocol.decode_cycles(words)
 
+    def test_edms_serial_format(self):
+        words = INFO_WORDS.copy()
+        self.assertEqual(protocol.decode_serial(words), "001234567890123456")
+        words[9] = 0
+        self.assertEqual(protocol.decode_serial(words), "00123456789012345600")
+        for index, invalid in ((0, 0), (4, 10000), (9, 21)):
+            words = INFO_WORDS.copy()
+            words[index] = invalid
+            with self.assertRaises(protocol.BmsError):
+                protocol.decode_serial(words)
+        words = INFO_WORDS.copy()
+        words[4:9] = [0] * 5
+        with self.assertRaises(protocol.BmsError):
+            protocol.decode_serial(words)
+        with self.assertRaises(protocol.BmsError):
+            protocol.decode_serial(INFO_WORDS[:-1])
+
     def test_signed_unknown_and_missing(self):
         words = protocol.decode_reply(FRAME2, 2, 38)
         words[49 - 16] = 0xFF85
@@ -107,6 +125,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.connections = 0
         self.offline = set()
         self.edms_offline = set()
+        self.serial_offline = set()
         self.edms_requests = []
         self.tasks = set()
         self.server = await asyncio.start_server(self.handle, "127.0.0.1", 0)
@@ -130,7 +149,14 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 request = await reader.readexactly(8)
                 slave, function, start, count = struct.unpack(">BBHH", request[:-2])
                 self.assertEqual(request, protocol.rtu_frame(request[:-2]))
-                if start == 0x1300:
+                if start == 0xF800:
+                    self.assertEqual((function, count), (3, 16))
+                    if slave in self.serial_offline:
+                        continue
+                    words = INFO_WORDS.copy()
+                    words[8] = slave * 100
+                    reply = protocol.rtu_frame(bytes([slave, 3, 32]) + struct.pack(">16H", *words))
+                elif start == 0x1300:
                     self.assertEqual((function, start, count), (3, 0x1300, 32))
                     self.edms_requests.append(slave)
                     if slave in self.edms_offline:
@@ -190,6 +216,16 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.client.cycles(2), 14)
         self.assertEqual((await self.client.battery(1))[1]["voltage"], 28.45)
         self.assertEqual((await self.client.battery(2))[1]["voltage"], 28.44)
+
+    async def test_serial_read_timeout_and_recovery(self):
+        self.serial_offline.add(1)
+        with self.assertRaises(protocol.BmsError):
+            await self.client.serial_number(1)
+        self.assertEqual(await self.client.serial_number(2), "001234567890123402")
+        self.assertEqual(await self.client.cycles(1), 11)
+        self.serial_offline.clear()
+        self.assertEqual(await self.client.serial_number(1), "001234567890123401")
+        self.assertEqual((await self.client.battery(1))[1]["voltage"], 28.45)
 
     async def test_invalid_request(self):
         with self.assertRaises(ValueError):
