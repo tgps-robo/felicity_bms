@@ -1,4 +1,4 @@
-/* Felicity BMS dashboard card — alfa.1.0.7. No external dependencies. */
+/* Felicity BMS dashboard card — alfa.1.0.8. No external dependencies. */
 (() => {
   "use strict";
   const TAG = "felicity-bms-card";
@@ -6,18 +6,18 @@
 
   const dict = {
     en: {battery:"Battery", serial:"Serial number", online:"Online", offline:"Offline", cells:"Cell voltages",
-      cycles:"Charge cycles", temps:"Temperature sensors", poll:"Last successful poll", never:"No successful poll",
-      empty:"No temperature channels", missing:"No BMS data yet. Check that Felicity BMS alfa.1.0.5 or later is loaded.",
+      cycles:"Charge cycles", temps:"Temperature sensors", poll:"Last successful poll",
+      empty:"No temperature channels",
       multiple:"Multiple gateways detected. Specify battery_1 and battery_2 in the card configuration.",
       invalid:"Choose two different last-poll sensors.", provisional:"SOC and temperature scaling are provisional."},
     ru: {battery:"Аккумулятор", serial:"Серийный номер", online:"На связи", offline:"Нет связи", cells:"Напряжение ячеек",
-      cycles:"Циклы зарядки", temps:"Датчики температуры", poll:"Последний успешный опрос", never:"Нет успешного опроса",
-      empty:"Нет температурных каналов", missing:"Нет данных BMS. Проверьте, что интеграция Felicity BMS alfa.1.0.5 или новее загружена.",
+      cycles:"Циклы зарядки", temps:"Датчики температуры", poll:"Последний успешный опрос",
+      empty:"Нет температурных каналов",
       multiple:"Обнаружено несколько шлюзов. Укажите battery_1 и battery_2 в настройках карточки.",
       invalid:"Выберите два разных сенсора последнего опроса.", provisional:"SOC и масштаб температуры пока предварительные."},
     uk: {battery:"Акумулятор", serial:"Серійний номер", online:"На зв’язку", offline:"Немає зв’язку", cells:"Напруга комірок",
-      cycles:"Цикли заряджання", temps:"Датчики температури", poll:"Останнє успішне опитування", never:"Немає успішного опитування",
-      empty:"Немає температурних каналів", missing:"Немає даних BMS. Перевірте, що інтеграція Felicity BMS alfa.1.0.5 або новіша завантажена.",
+      cycles:"Цикли заряджання", temps:"Датчики температури", poll:"Останнє успішне опитування",
+      empty:"Немає температурних каналів",
       multiple:"Виявлено кілька шлюзів. Вкажіть battery_1 і battery_2 у налаштуваннях картки.",
       invalid:"Виберіть два різні сенсори останнього опитування.", provisional:"SOC і масштаб температури поки попередні."},
   };
@@ -52,12 +52,14 @@
       groups.get(gateway).push([id,s]);
     }
     if (groups.size > 1) return {error:"multiple"};
-    if (!found.length) return known?.length ? {ids:known} : {error:"missing"};
+    if (!found.length) return {ids:known};
     if (found.length > 2) return {error:"multiple"};
     const ids = found.sort((a,b) => a[1].attributes.address-b[1].attributes.address)
       .map(([id])=>id);
     // Preserve the order of two known sensors if one temporarily disappears.
     if (ids.length === 1 && known?.length === 2 && known.includes(ids[0])) return {ids:known};
+    // If BMS 2 answers first at startup, keep the first panel empty.
+    if (ids.length === 1 && found[0][1].attributes.address === 2) return {ids:[null,ids[0]]};
     return {ids};
   }
 
@@ -121,20 +123,26 @@
           (config.battery_1 && config.battery_1 === config.battery_2)) {
         throw new Error("Specify two different battery_1 and battery_2 sensors, or omit both.");
       }
-      this._config = {...config}; this._ids = []; this._signature = null; this._render();
+      this._config = {...config}; this._ids = []; this._addresses = []; this._signature = null; this._render();
     }
     set hass(hass) { this._hass = hass; this._render(); }
     getCardSize() { return 10; }
     getGridOptions() { return {columns:12, rows:"auto", min_columns:6}; }
 
     _render() {
-      const hass = this._hass, config = this._config;
-      if (!hass || !config) return;
+      const hass = this._hass || {}, config = this._config;
+      if (!config) return;
       const locale = hass.locale?.language || hass.language || "en";
       const t = dict[locale.split("-")[0]] || dict.en;
       const result = resolve(hass, config, this._ids);
-      if (result.ids?.length) this._ids = result.ids;
-      const objects = (result.ids || []).map(id => hass.states[id]);
+      const ids = result.ids || [];
+      const objects = ids.map(id => id ? hass.states?.[id] : undefined);
+      if (ids.length) {
+        // Retain labels only, never the previous measurements of a missing entity.
+        this._addresses = objects.map((state,i) => state?.attributes?.address ??
+          (ids[i] === this._ids[i] ? this._addresses[i] : undefined));
+        this._ids = ids;
+      }
       const title = config.title || "Felicity BMS";
       const signature = JSON.stringify([title,locale,hass.config?.time_zone,result,objects.map(s =>
         s ? [s.state,s.attributes] : null)]);
@@ -148,14 +156,16 @@
 
     _panel(state, index, locale, t, tz) {
       const a = state?.attributes || {};
-      const online = !!state && state.state !== "unavailable" && a.felicity_bms_card === true && a.online === true;
+      const timestamp = a.felicity_bms_card === true ? pollDate(state.state, locale, tz) : null;
+      const online = timestamp !== null && a.online === true;
       const voltage = online ? a.voltage : null;
       const soc = online && numeric(a.soc) && a.soc >= 0 && a.soc <= 100 ? a.soc : null;
       const cycles = online && Number.isInteger(a.cycles) && a.cycles >= 0 ? a.cycles : null;
       const serial = online && typeof a.serial_number === "string" && a.serial_number.trim()
         ? a.serial_number.trim() : "—";
-      const address = numeric(a.address) ? a.address : index + 1;
-      const timestamp = pollDate(state?.state, locale, tz);
+      // Manual configuration may put BMS 2 first, even before BMS 1 responds.
+      const fallback = this._addresses[1-index] === index + 1 ? 2 - index : index + 1;
+      const address = numeric(this._addresses[index]) ? this._addresses[index] : fallback;
       const cells = Array.from({length:8},(_,i) => online && Array.isArray(a.cells) ? a.cells[i] : null);
       const temperatures = online && Array.isArray(a.temperatures) ? a.temperatures.slice(0,10) : Array(4).fill(null);
       const tempHtml = temperatures.length ? temperatures.map((v,i)=>`<div class="temp"><label>T${i+1}</label><strong>${decimal(v,1,locale)} °C</strong></div>`).join("")
@@ -173,7 +183,7 @@
         <div class="terminal-row" aria-hidden="true"><span class="terminal">−</span><span class="terminal">+</span></div>
         <div class="case">${cells.map((v,i)=>`<div class="cell"><span class="cell-index">C${i+1}</span><span class="cell-value">${decimal(v,3,locale)}</span><span class="cell-unit">V</span></div>`).join("")}</div>
         <div class="temps"><div class="section-label">${esc(t.temps)}</div><div class="temp-grid">${tempHtml}</div></div>
-        <div class="poll"><span>${esc(t.poll)}</span><strong>${esc(timestamp || t.never)}</strong></div>
+        <div class="poll"><span>${esc(t.poll)}</span><strong>${esc(timestamp || "—")}</strong></div>
       </section>`;
     }
   }

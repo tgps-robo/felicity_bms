@@ -59,7 +59,63 @@ test("multiple gateways require explicit selection; missing and invalid config",
   assert.equal((render(states,{battery_1:"sensor.a",battery_2:"sensor.b"}).shadowRoot.innerHTML.match(/class="cell"/g)||[]).length,16);
   assert.throws(()=>render(states,{battery_1:"sensor.a"}));
   assert.throws(()=>render(states,{battery_1:"sensor.a",battery_2:"sensor.a"}));
-  assert.match(render({}).shadowRoot.innerHTML,/No BMS data yet/);
+});
+
+function assertEmptyPanels(html) {
+  assert.equal((html.match(/class="pack offline"/g)||[]).length,2);
+  assert.equal((html.match(/class="voltage">—/g)||[]).length,2);
+  assert.equal((html.match(/SOC<\/span>— %/g)||[]).length,2);
+  assert.equal((html.match(/class="cell-value">—/g)||[]).length,16);
+  assert.equal((html.match(/<strong>— °C<\/strong>/g)||[]).length,8);
+  // Serial, cycles and last poll for each battery.
+  assert.equal((html.match(/<strong>—<\/strong>/g)||[]).length,6);
+  assert.doesNotMatch(html,/aria-valuenow=|NaN|undefined|No BMS data yet/);
+}
+
+test("cold start renders both empty panels before any BMS entities exist",()=>{
+  const card = new Card();
+  card.setConfig({type:"custom:felicity-bms-card"});
+  assertEmptyPanels(card.shadowRoot.innerHTML);
+  card.hass={language:"ru",states:{"sensor.other":{state:"123"}}};
+  assertEmptyPanels(card.shadowRoot.innerHTML);
+  assert.match(card.shadowRoot.innerHTML,/Аккумулятор 1.*Нет связи.*Аккумулятор 2.*Нет связи/s);
+  assertEmptyPanels(render(undefined,{battery_1:"sensor.a",battery_2:"sensor.b"}).shadowRoot.innerHTML);
+});
+
+test("BMS 2 can arrive first, disappear and recover without changing slots",()=>{
+  const card=render({});
+  const a=battery(1), b=battery(2);
+  card.hass={states:{"sensor.b":b}};
+  const panels=card.shadowRoot.innerHTML.split('<section class="pack ').slice(1);
+  assert.match(panels[0],/Battery 1.*Offline.*class="voltage">—/s);
+  assert.match(panels[1],/Battery 2.*Online.*class="voltage">28\.430/s);
+  card.hass={states:{"sensor.a":a,"sensor.b":b}};
+  assert.equal((card.shadowRoot.innerHTML.match(/28\.430/g)||[]).length,2);
+  card.hass={states:{"sensor.a":a}};
+  assert.equal((card.shadowRoot.innerHTML.match(/28\.430/g)||[]).length,1);
+  card.hass={states:{}};
+  assertEmptyPanels(card.shadowRoot.innerHTML);
+  b.attributes.soc=0;
+  b.attributes.temperatures[0]=0;
+  card.hass={states:{"sensor.b":b}};
+  assert.match(card.shadowRoot.innerHTML,/Battery 2.*SOC<\/span>0 %.*0\.0 °C/s);
+});
+
+test("invalid poll state hides stale attributes and preserves non-default addresses",()=>{
+  const a=battery(7), b=battery(12);
+  a.state="unknown"; b.state="unavailable";
+  const card=render({"sensor.a":a,"sensor.b":b});
+  assertEmptyPanels(card.shadowRoot.innerHTML);
+  card.hass={states:{}};
+  assertEmptyPanels(card.shadowRoot.innerHTML);
+  assert.match(card.shadowRoot.innerHTML,/Battery 7.*Battery 12/s);
+});
+
+test("a missing manual sensor does not duplicate the other battery's label",()=>{
+  const card=render({"sensor.b":battery(2)},{battery_1:"sensor.b",battery_2:"sensor.a"});
+  assert.match(card.shadowRoot.innerHTML,/Battery 2.*Online.*Battery 1.*Offline/s);
+  card.hass={states:{"sensor.a":battery(1)}};
+  assert.match(card.shadowRoot.innerHTML,/Battery 2.*Offline.*Battery 1.*Online/s);
 });
 
 test("individual cycle counters, true zero and missing/offline values",()=>{
