@@ -159,3 +159,64 @@ test("absent serial is a dash and serial text is escaped",()=>{
   assert.match(html,/&lt;b&gt;unsafe&lt;\/b&gt;/);
   assert.doesNotMatch(html,/<b>unsafe/);
 });
+
+test("vertical layout, cell columns and proportional bars",()=>{
+  const states={"sensor.a":battery(1),"sensor.b":battery(2)};
+  const html=render(states,{layout:"vertical",columns:2,cell_bars:true}).shadowRoot.innerHTML;
+  assert.match(html,/class="grid vertical"/);
+  // 8 bars per battery; both fixtures share the same min (3.524) and max (3.550).
+  assert.equal((html.match(/class="bar-track"/g)||[]).length,16);
+  assert.equal((html.match(/bar-fill max/g)||[]).length,2);
+  assert.equal((html.match(/bar-fill min/g)||[]).length,2);
+  assert.equal((html.match(/bar-fill mid/g)||[]).length,12);
+  assert.equal((html.match(/bar-fill max" style="height:100%"/g)||[]).length,2);
+  assert.equal((html.match(/bar-fill min" style="height:50%"/g)||[]).length,2);
+  // The middle of the relative scale: (3.546-3.524)/(3.550-3.524).
+  assert.match(html,/bar-fill mid" style="height:92\.31%"/);
+  assert.doesNotMatch(html,/class="case"|class="cell"|class="terminal-row"/);
+  assert.match(html,/Red — highest cell/);
+});
+
+test("grid mode honors the columns option and defaults",()=>{
+  const states={"sensor.a":battery(1),"sensor.b":battery(2)};
+  for (const columns of [1,2,4]) {
+    const html=render(states,{columns}).shadowRoot.innerHTML;
+    assert.equal((html.match(new RegExp(`style="--case-cols:${columns}">`,"g"))||[]).length,2);
+    assert.equal((html.match(/class="cell"/g)||[]).length,16);
+    assert.doesNotMatch(html,/class="grid vertical"|class="bar-track"/);
+  }
+  assert.doesNotMatch(render(states).shadowRoot.innerHTML,/style="--case-cols:[12]">/);
+});
+
+test("bars: balanced cells, ties and offline batteries",()=>{
+  const a=battery(1); a.attributes.cells=[3.4,3.4,3.4,3.4,3.4,3.4,3.4,3.4];
+  let html=render({"sensor.a":a,"sensor.b":battery(2)},{cell_bars:true}).shadowRoot.innerHTML;
+  const p1=html.split('<section class="pack ')[1];
+  assert.doesNotMatch(p1,/bar-fill max|bar-fill min/);
+  assert.equal((p1.match(/bar-fill mid/g)||[]).length,8);
+  assert.equal((p1.match(/height:70%/g)||[]).length,8);
+  const b=battery(2); b.attributes.cells=[3.55,3.52,3.55,3.53,3.53,3.53,3.53,3.53];
+  b.attributes.online=false;
+  html=render({"sensor.a":a,"sensor.b":b},{cell_bars:true}).shadowRoot.innerHTML;
+  const p2=html.split('<section class="pack ')[2];
+  assert.doesNotMatch(p2,/bar-fill (max|min|mid)/);
+  assert.equal((p2.match(/height:0%/g)||[]).length,8);
+  b.attributes.online=true;
+  html=render({"sensor.a":a,"sensor.b":b},{cell_bars:true}).shadowRoot.innerHTML;
+  const p2b=html.split('<section class="pack ')[2];
+  assert.equal((p2b.match(/bar-fill max/g)||[]).length,2);
+  assert.equal((p2b.match(/bar-fill min/g)||[]).length,1);
+  assert.equal((p2b.match(/bar-fill mid/g)||[]).length,5);
+});
+
+test("invalid layout, columns and cell_bars values are rejected",()=>{
+  const states={"sensor.a":battery(1),"sensor.b":battery(2)};
+  assert.throws(()=>render(states,{layout:"diagonal"}));
+  assert.throws(()=>render(states,{columns:3}));
+  assert.throws(()=>render(states,{columns:"x"}));
+  // Acceptable variants: numeric strings and truthy strings.
+  assert.doesNotThrow(()=>render(states,{columns:"2",cell_bars:"true"}));
+  const html=render(states,{columns:"2",cell_bars:"true"}).shadowRoot.innerHTML;
+  assert.doesNotMatch(html,/style="--case-cols:2">/);
+  assert.equal((html.match(/class="bar-track"/g)||[]).length,16);
+});
