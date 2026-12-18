@@ -39,7 +39,7 @@ DESCRIPTIONS = [
     *[description(f"cell_voltage_{i}", "V", SensorDeviceClass.VOLTAGE) for i in range(1, 9)],
     *[description(f"cell_temperature_{i}", "°C", SensorDeviceClass.TEMPERATURE, enabled=i <= 4)
       for i in range(1, 11)],
-    *[description(key, diagnostic=True) for key in
+    *[description(key, diagnostic=True, enabled=False) for key in
       ("current_raw", "register_48", "cell_count", "temperature_count")],
 ]
 
