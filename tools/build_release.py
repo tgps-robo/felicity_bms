@@ -37,10 +37,11 @@ if __name__ == "__main__":
     (brand / "icon.png").write_bytes(icon(256))
     (brand / "icon@2x.png").write_bytes(icon(512))
     manifest = json.loads((COMPONENT / "manifest.json").read_text())
-    assert manifest["version"] == "1.0.10a1"
+    version = manifest["version"]
+    assert version == "1.0.11"
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    archive = dist / "felicity_bms-alfa.1.0.10.zip"
+    archive = dist / f"felicity_bms-v{version}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         for file in sorted(COMPONENT.rglob("*")):
             if file.is_file() and "__pycache__" not in file.parts and file.suffix != ".pyc":
