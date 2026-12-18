@@ -72,23 +72,25 @@
         "name": "Battery voltage"
       },
       "current": {
-        "name": "Battery current (estimated)"
+        "name": "Battery current"
       },
       "power": {
-        "name": "Battery power (estimated)"
+        "name": "Battery power"
       },
-      "cycles": { "name": "Charge cycles" },
+      "cycles": {
+        "name": "Charge cycles"
+      },
       "soc": {
-        "name": "State of charge (estimated)"
+        "name": "State of charge"
       },
       "capacity_estimated": {
-        "name": "Capacity (estimated)"
+        "name": "Full battery capacity"
       },
       "temperature_max": {
-        "name": "Maximum temperature (estimated)"
+        "name": "Maximum temperature"
       },
       "temperature_min": {
-        "name": "Minimum temperature (estimated)"
+        "name": "Minimum temperature"
       },
       "cell_voltage_delta": {
         "name": "Cell voltage difference"
@@ -106,7 +108,7 @@
         "name": "Mean cell voltage"
       },
       "current_raw": {
-        "name": "Current raw register 49"
+        "name": "Raw current (R49 − R48)"
       },
       "register_48": {
         "name": "Raw register 48"
@@ -142,34 +144,34 @@
         "name": "Cell 8 voltage"
       },
       "cell_temperature_1": {
-        "name": "Temperature channel 1 (estimated)"
+        "name": "Temperature channel 1"
       },
       "cell_temperature_2": {
-        "name": "Temperature channel 2 (estimated)"
+        "name": "Temperature channel 2"
       },
       "cell_temperature_3": {
-        "name": "Temperature channel 3 (estimated)"
+        "name": "Temperature channel 3"
       },
       "cell_temperature_4": {
-        "name": "Temperature channel 4 (estimated)"
+        "name": "Temperature channel 4"
       },
       "cell_temperature_5": {
-        "name": "Temperature channel 5 (estimated)"
+        "name": "Temperature channel 5"
       },
       "cell_temperature_6": {
-        "name": "Temperature channel 6 (estimated)"
+        "name": "Temperature channel 6"
       },
       "cell_temperature_7": {
-        "name": "Temperature channel 7 (estimated)"
+        "name": "Temperature channel 7"
       },
       "cell_temperature_8": {
-        "name": "Temperature channel 8 (estimated)"
+        "name": "Temperature channel 8"
       },
       "cell_temperature_9": {
-        "name": "Temperature channel 9 (estimated)"
+        "name": "Temperature channel 9"
       },
       "cell_temperature_10": {
-        "name": "Temperature channel 10 (estimated)"
+        "name": "Temperature channel 10"
       },
       "last_poll": {
         "name": "Last successful poll"

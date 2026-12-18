@@ -74,7 +74,7 @@ class BmsPollSensor(BmsEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_translation_key = "last_poll"
     _unrecorded_attributes = frozenset({
-        "voltage", "current", "soc", "cycles", "cells", "temperatures", "gateway_id",
+        "voltage", "current", "soc", "capacity_estimated", "cycles", "cells", "temperatures", "gateway_id",
         "felicity_bms_card", "address", "serial_number",
     })
 
@@ -108,6 +108,7 @@ class BmsPollSensor(BmsEntity, SensorEntity):
             "voltage": values.get("voltage"),
             "current": values.get("current"),
             "soc": values.get("soc"),
+            "capacity_estimated": values.get("capacity_estimated"),
             "cycles": values.get("cycles"),
             "cells": [values.get(f"cell_voltage_{i}") for i in range(1, 9)],
             "temperatures": [values.get(f"cell_temperature_{i}") for i in range(1, count + 1)],

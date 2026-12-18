@@ -111,7 +111,7 @@ def signed16(value: int) -> int:
 
 
 def decode_data(words: list[int]) -> dict[str, float | int | None]:
-    """Decode the verified 38-word block; provisional fields kept explicit."""
+    """Decode the verified 38-word block; confirmed telemetry fields."""
     if len(words) != REGISTER_COUNT:
         raise BmsError("Invalid telemetry size")
     reg = dict(enumerate(words, START_REGISTER))
@@ -151,7 +151,7 @@ def decode_data(words: list[int]) -> dict[str, float | int | None]:
         round(result["voltage"] * result["current"], 2)
         if result["voltage"] is not None and result["current"] is not None else None
     )
-    # Capacity semantics have not been validated.
+    # Full battery capacity validated; keep legacy sensor key for entity continuity.
     result["capacity_estimated"] = ((reg[52] << 16) | reg[53]) / 1000
     result["register_48"] = reg[48]
     result["cell_count"] = reg[16]
